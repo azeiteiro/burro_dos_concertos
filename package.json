@@ -64,7 +64,7 @@
     "metascraper-date": "^5.58.11",
     "metascraper-description": "^5.58.11",
     "metascraper-image": "^5.58.11",
-    "metascraper-title": "^5.58.11",
+    "metascraper-title": "^6.0.4",
     "metascraper-url": "^5.58.11",
     "minimatch": "^11.0.10",
     "node-cron": "^4.6.0",
