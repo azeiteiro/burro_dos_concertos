@@ -54,6 +54,10 @@ ENV NODE_ENV=production
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml prisma7.config.ts ./
 COPY prisma ./prisma
 
+# Prisma 8 CLI (`prisma db update`) reads prisma.config.ts and the emitted contract
+COPY prisma.config.ts ./
+COPY src/prisma/contract.json src/prisma/contract.d.ts ./src/prisma/
+
 # Fetch, install and delete the pnpm store in ONE layer.
 # A rm in a later layer does not shrink the image, so the store must never be
 # written into a layer of its own.
