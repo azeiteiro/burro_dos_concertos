@@ -1,13 +1,18 @@
 import { listUsersCommand } from "#/commands/users/list_users";
-import { prisma } from "#/config/db";
 
-jest.mock("#/config/db", () => ({
-  prisma: {
-    user: {
-      findMany: jest.fn(),
+// Prisma 8: User.orderBy((u) => u.id.asc()).all()
+const mockAll = jest.fn();
+const mockOrderBy = jest.fn();
+jest.mock("#/prisma/db", () => {
+  const columns = new Proxy({}, { get: (_t, col) => ({ asc: () => `${String(col)}:asc` }) });
+  const User = {
+    orderBy: (cb: (c: unknown) => unknown) => {
+      mockOrderBy(cb(columns));
+      return { all: () => mockAll() };
     },
-  },
-}));
+  };
+  return { db: { orm: { public: { User } } } };
+});
 
 const createCtx = () => ({
   reply: jest.fn(),
@@ -19,12 +24,12 @@ describe("listUsersCommand", () => {
   });
 
   it("should reply with 'No users found.' if there are no users", async () => {
-    (prisma.user.findMany as jest.Mock).mockResolvedValue([]);
+    mockAll.mockResolvedValue([]);
 
     const ctx = createCtx();
     await listUsersCommand(ctx as any);
 
-    expect(prisma.user.findMany).toHaveBeenCalledWith({ orderBy: { id: "asc" } });
+    expect(mockOrderBy).toHaveBeenCalledWith("id:asc");
     expect(ctx.reply).toHaveBeenCalledWith("No users found.");
   });
 
@@ -35,7 +40,7 @@ describe("listUsersCommand", () => {
       { id: 3, username: null, role: null },
     ];
 
-    (prisma.user.findMany as jest.Mock).mockResolvedValue(mockUsers);
+    mockAll.mockResolvedValue(mockUsers);
 
     const ctx = createCtx();
     await listUsersCommand(ctx as any);
@@ -46,7 +51,7 @@ describe("listUsersCommand", () => {
       "• batman (ID: 2) — Role: Admin\n" +
       "• Unknown (ID: 3) — Role: User\n";
 
-    expect(prisma.user.findMany).toHaveBeenCalledWith({ orderBy: { id: "asc" } });
+    expect(mockOrderBy).toHaveBeenCalledWith("id:asc");
     expect(ctx.reply).toHaveBeenCalledWith(expectedMessage);
   });
 });

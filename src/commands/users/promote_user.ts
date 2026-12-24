@@ -1,4 +1,4 @@
-import { prisma } from "#/config/db";
+import { db } from "#/prisma/db";
 import { BotContext } from "#/types/global";
 import { roles } from "#/utils/constants";
 import { logAction } from "#/utils/logger";
@@ -13,7 +13,7 @@ export const promoteUserCommand = async (ctx: BotContext) => {
     return;
   }
 
-  const user = await prisma.user.findUnique({ where: { id } });
+  const user = await db.orm.public.User.where({ id }).first();
   if (!user) {
     await ctx.reply("❌ User not found.");
     return;
@@ -27,10 +27,7 @@ export const promoteUserCommand = async (ctx: BotContext) => {
 
   const newRole = roles[currentIndex + 1];
 
-  await prisma.user.update({
-    where: { id },
-    data: { role: newRole },
-  });
+  await db.orm.public.User.where({ id }).updateFirst({ role: newRole });
 
   // ✅ Log both who did it and what happened
   logAction(actorId ?? 0, `Promoted user ${user.username || id} (ID: ${id}) to ${newRole}`);

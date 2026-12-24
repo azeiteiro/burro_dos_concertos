@@ -1,20 +1,38 @@
 // __tests__/list_concerts.test.ts
 import { createMockUser, createMockConcert } from "#/__tests__/mocks/prismaMocks";
 import { listConcertsCommand } from "#/commands/concerts/list_concerts";
-import { prisma } from "#/config/db";
 
-jest.mock("#/config/db", () => {
-  return {
-    prisma: {
-      concert: {
-        findMany: jest.fn(),
-      },
-      user: {
-        findUnique: jest.fn(),
-        create: jest.fn(),
-      },
+// Prisma 8: Concert.where(cb).include("user").orderBy([...]).all()
+const mockAll = jest.fn();
+const mockWhere = jest.fn();
+const mockInclude = jest.fn();
+const mockOrderBy = jest.fn();
+jest.mock("#/prisma/db", () => {
+  const columns = new Proxy(
+    {},
+    {
+      get: (_t, col) => ({
+        gte: (v: unknown) => `${String(col)}>=${String(v)}`,
+        asc: () => `${String(col)}:asc`,
+      }),
+    }
+  );
+  const chain = {
+    where: (cb: (c: unknown) => unknown) => {
+      mockWhere(cb(columns));
+      return chain;
     },
+    include: (rel: string) => {
+      mockInclude(rel);
+      return chain;
+    },
+    orderBy: (cbs: Array<(c: unknown) => unknown>) => {
+      mockOrderBy(cbs.map((cb) => cb(columns)));
+      return chain;
+    },
+    all: () => mockAll(),
   };
+  return { db: { orm: { public: { Concert: chain } } } };
 });
 
 describe("listConcertsCommand", () => {
@@ -33,7 +51,7 @@ describe("listConcertsCommand", () => {
   });
 
   it("replies with a message when there are no upcoming concerts", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([]);
+    mockAll.mockResolvedValue([]);
 
     await listConcertsCommand(ctx);
 
@@ -42,11 +60,21 @@ describe("listConcertsCommand", () => {
     );
   });
 
+  it("queries upcoming concerts with their owner, ordered by date then time", async () => {
+    mockAll.mockResolvedValue([]);
+
+    await listConcertsCommand(ctx);
+
+    expect(mockWhere).toHaveBeenCalledWith(expect.stringMatching(/^concertDate>=/));
+    expect(mockInclude).toHaveBeenCalledWith("user");
+    expect(mockOrderBy).toHaveBeenCalledWith(["concertDate:asc", "concertTime:asc"]);
+  });
+
   it("lists upcoming concerts", async () => {
     const user = createMockUser();
     const concert = createMockConcert({ userId: user.id });
 
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     await listConcertsCommand(ctx);
 
@@ -58,7 +86,7 @@ describe("listConcertsCommand", () => {
     const user = createMockUser();
     const concert = createMockConcert({ userId: user.id });
 
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     await listConcertsCommand(ctx);
 
@@ -74,7 +102,7 @@ describe("listConcertsCommand", () => {
     const user = createMockUser({ firstName: "John", lastName: "Doe" });
     const concert = createMockConcert({ userId: user.id, user });
 
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     await listConcertsCommand(ctx);
 
@@ -91,7 +119,7 @@ describe("listConcertsCommand", () => {
       concertTime: new Date("2025-10-15T20:00:00Z"),
     });
 
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     await listConcertsCommand(ctx);
 
@@ -104,7 +132,7 @@ describe("listConcertsCommand", () => {
   it("handles error gracefully", async () => {
     const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation();
 
-    (prisma.concert.findMany as jest.Mock).mockRejectedValue(new Error("DB error"));
+    mockAll.mockRejectedValue(new Error("DB error"));
 
     await listConcertsCommand(ctx);
 

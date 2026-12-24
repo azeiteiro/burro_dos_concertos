@@ -2,7 +2,7 @@ import { Conversation } from "@grammyjs/conversations";
 import { validateConcertInput } from "#/utils/validators";
 import { ask } from "#/utils/helpers";
 import { format, parseISO } from "date-fns";
-import { prisma } from "#/config/db";
+import { db } from "#/prisma/db";
 import { logAction } from "#/utils/logger";
 import { notifyNewConcert } from "#/notifications/helpers";
 import { BotContext } from "#/types/global";
@@ -64,16 +64,14 @@ async function saveConcert(
 
   const savedConcert = await conversation.external(async () => {
     try {
-      const concert = await prisma.concert.create({
-        data: {
-          userId: dbUserId,
-          artistName,
-          venue,
-          concertDate: concertDateObj,
-          concertTime: concertTimeObj,
-          url,
-          notes,
-        },
+      const concert = await db.orm.public.Concert.create({
+        userId: dbUserId,
+        artistName,
+        venue,
+        concertDate: concertDateObj,
+        concertTime: concertTimeObj,
+        url,
+        notes,
       });
 
       logAction(dbUserId, `Added concert "${artistName}" at ${venue}`);
@@ -87,9 +85,7 @@ async function saveConcert(
       }
 
       // Fetch the updated concert to include artist image fields
-      const updatedConcert = await prisma.concert.findUnique({
-        where: { id: concert.id },
-      });
+      const updatedConcert = await db.orm.public.Concert.where({ id: concert.id }).first();
 
       return updatedConcert || concert;
     } catch (err) {

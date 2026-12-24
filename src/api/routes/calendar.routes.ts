@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { prisma } from "#/config/db";
+import { db } from "#/prisma/db";
 import { getUserConcertsForCalendar } from "#/services/concertService";
 import { generateCalendar } from "#/services/calendarService";
 
@@ -15,9 +15,7 @@ router.get("/:userId/calendar.ics", async (req, res) => {
     }
 
     // Get user
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-    });
+    const user = await db.orm.public.User.where({ id: userId }).first();
 
     if (!user) {
       return res.status(404).json({ error: "User not found" });

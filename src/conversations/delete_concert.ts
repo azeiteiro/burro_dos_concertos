@@ -1,6 +1,6 @@
 import { Conversation } from "@grammyjs/conversations";
 import { InlineKeyboard } from "grammy";
-import { prisma } from "#/config/db";
+import { db } from "#/prisma/db";
 
 import { BotContext } from "#/types/global";
 import { logAction } from "#/utils/logger";
@@ -13,12 +13,9 @@ export const deleteConcertConversation = async (
   { dbUserId, userRole }: { dbUserId: number; userRole: string }
 ) => {
   // 1. Fetch upcoming concerts
-  const concerts = await prisma.concert.findMany({
-    where: {
-      concertDate: { gte: new Date() },
-    },
-    orderBy: [{ concertDate: "asc" }, { concertTime: "asc" }],
-  });
+  const concerts = await db.orm.public.Concert.where((c) => c.concertDate.gte(new Date()))
+    .orderBy([(c) => c.concertDate.asc(), (c) => c.concertTime.asc()])
+    .all();
 
   // 2. Filter by permissions
   const deletableConcerts = concerts.filter((c) => canDeleteConcert(userRole, c.userId, dbUserId));
@@ -95,7 +92,7 @@ export const deleteConcertConversation = async (
   }
 
   // 9. Delete concert
-  await prisma.concert.delete({ where: { id: selected.id } });
+  await db.orm.public.Concert.where({ id: selected.id }).deleteFirst();
   await callback.answerCallbackQuery({ text: "Concert deleted!" });
 
   logAction(dbUserId, `Deleted concert: ${selected.artistName} at ${selected.venue}`);

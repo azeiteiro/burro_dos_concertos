@@ -1,26 +1,23 @@
 import { addConcertConversation } from "../../conversations/add_concert";
-import { prisma } from "#/config/db";
 import { logAction } from "#/utils/logger";
 import { ask } from "#/utils/helpers";
 
 jest.mock("#/utils/helpers");
 jest.mock("#/utils/logger");
 
-jest.mock("#/config/db", () => ({
-  prisma: {
-    concert: {
-      create: jest.fn(),
-      findUnique: jest.fn(),
-    },
-  },
-}));
-
-// Duplicate detection runs on Prisma 8: Concert.where(...).select(...).orderBy(...).all()
+// Prisma 8 chain:
+//   duplicate check  Concert.where(...).select(...).orderBy(...).all()
+//   create           Concert.create(data)
+//   re-read          Concert.where({ id }).first()
 const mockCandidates = jest.fn();
+const mockCreate = jest.fn();
+const mockFirst = jest.fn();
 jest.mock("#/prisma/db", () => {
   const chain: Record<string, unknown> = {};
   chain.where = chain.select = chain.orderBy = () => chain;
   chain.all = () => mockCandidates();
+  chain.first = () => mockFirst();
+  chain.create = (data: unknown) => mockCreate(data);
   return { db: { orm: { public: { Concert: chain } } } };
 });
 
@@ -40,7 +37,7 @@ describe("addConcertConversation", () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
-    (prisma.concert.findUnique as jest.Mock).mockResolvedValue({ id: 1 });
+    mockFirst.mockResolvedValue({ id: 1 });
     mockCandidates.mockResolvedValue([]);
 
     mockConversation = {
@@ -64,19 +61,17 @@ describe("addConcertConversation", () => {
       .mockResolvedValueOnce("https://example.com") // url
       .mockResolvedValueOnce("Some notes"); // notes
 
-    (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 1 });
+    mockCreate.mockResolvedValue({ id: 1 });
 
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
 
     expect(ask).toHaveBeenCalledTimes(6);
-    expect(prisma.concert.create).toHaveBeenCalledWith(
+    expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
-          artistName: "Artist Name",
-          venue: "Venue Name",
-          url: "https://example.com",
-          notes: "Some notes",
-        }),
+        artistName: "Artist Name",
+        venue: "Venue Name",
+        url: "https://example.com",
+        notes: "Some notes",
       })
     );
 
@@ -93,16 +88,14 @@ describe("addConcertConversation", () => {
       .mockResolvedValueOnce(null) // url skipped
       .mockResolvedValueOnce("Some notes");
 
-    (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 1 });
+    mockCreate.mockResolvedValue({ id: 1 });
 
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
 
-    expect(prisma.concert.create).toHaveBeenCalledWith(
+    expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
-          concertTime: null,
-          url: null,
-        }),
+        concertTime: null,
+        url: null,
       })
     );
   });
@@ -113,7 +106,7 @@ describe("addConcertConversation", () => {
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
 
     expect(ask).toHaveBeenCalledTimes(1);
-    expect(prisma.concert.create).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it("handles cancellation at venue stage", async () => {
@@ -122,7 +115,7 @@ describe("addConcertConversation", () => {
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
 
     expect(ask).toHaveBeenCalledTimes(2);
-    expect(prisma.concert.create).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it("handles cancellation at date stage", async () => {
@@ -134,7 +127,7 @@ describe("addConcertConversation", () => {
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
 
     expect(ask).toHaveBeenCalledTimes(3);
-    expect(prisma.concert.create).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it("handles cancellation at time stage", async () => {
@@ -147,7 +140,7 @@ describe("addConcertConversation", () => {
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
 
     expect(ask).toHaveBeenCalledTimes(4);
-    expect(prisma.concert.create).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it("handles finishing at time stage (after mandatory fields)", async () => {
@@ -157,20 +150,18 @@ describe("addConcertConversation", () => {
       .mockResolvedValueOnce(new Date("2025-10-15"))
       .mockResolvedValueOnce("FINISH");
 
-    (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 1 });
+    mockCreate.mockResolvedValue({ id: 1 });
 
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
 
     expect(ask).toHaveBeenCalledTimes(4);
-    expect(prisma.concert.create).toHaveBeenCalledWith(
+    expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
-          artistName: "Artist Name",
-          venue: "Venue Name",
-          concertTime: null,
-          url: null,
-          notes: null,
-        }),
+        artistName: "Artist Name",
+        venue: "Venue Name",
+        concertTime: null,
+        url: null,
+        notes: null,
       })
     );
     expect(mockCtx.reply).toHaveBeenCalledWith(expect.stringContaining("✅ Concert added"));
@@ -184,20 +175,18 @@ describe("addConcertConversation", () => {
       .mockResolvedValueOnce("20:30")
       .mockResolvedValueOnce("FINISH");
 
-    (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 1 });
+    mockCreate.mockResolvedValue({ id: 1 });
 
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
 
     expect(ask).toHaveBeenCalledTimes(5);
-    expect(prisma.concert.create).toHaveBeenCalledWith(
+    expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
-          artistName: "Artist Name",
-          venue: "Venue Name",
-          concertTime: expect.any(Date),
-          url: null,
-          notes: null,
-        }),
+        artistName: "Artist Name",
+        venue: "Venue Name",
+        concertTime: expect.any(Date),
+        url: null,
+        notes: null,
       })
     );
     expect(mockCtx.reply).toHaveBeenCalledWith(expect.stringContaining("✅ Concert added"));
@@ -212,19 +201,17 @@ describe("addConcertConversation", () => {
       .mockResolvedValueOnce("https://example.com")
       .mockResolvedValueOnce("FINISH");
 
-    (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 1 });
+    mockCreate.mockResolvedValue({ id: 1 });
 
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
 
     expect(ask).toHaveBeenCalledTimes(6);
-    expect(prisma.concert.create).toHaveBeenCalledWith(
+    expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
-          artistName: "Artist Name",
-          venue: "Venue Name",
-          url: "https://example.com",
-          notes: null,
-        }),
+        artistName: "Artist Name",
+        venue: "Venue Name",
+        url: "https://example.com",
+        notes: null,
       })
     );
     expect(mockCtx.reply).toHaveBeenCalledWith(expect.stringContaining("✅ Concert added"));
@@ -260,7 +247,7 @@ describe("addConcertConversation", () => {
       return Promise.resolve(mockResponses[callCount++]);
     });
 
-    (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 1 });
+    mockCreate.mockResolvedValue({ id: 1 });
 
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42, prefillData });
 
@@ -269,7 +256,7 @@ describe("addConcertConversation", () => {
       (call: string) => typeof call === "string" && call.includes("Concert Information Detected")
     );
     expect(hasPreviewMessage).toBe(true);
-    expect(prisma.concert.create).toHaveBeenCalled();
+    expect(mockCreate).toHaveBeenCalled();
   });
 
   it("handles prefilled data with confirm action", async () => {
@@ -287,7 +274,7 @@ describe("addConcertConversation", () => {
 
     mockConversation.waitForCallbackQuery.mockResolvedValue(confirmCtx);
     (ask as jest.Mock).mockResolvedValueOnce(null); // notes (only missing field)
-    (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 1 });
+    mockCreate.mockResolvedValue({ id: 1 });
 
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42, prefillData });
 
@@ -297,12 +284,10 @@ describe("addConcertConversation", () => {
     );
     expect(hasPreviewMessage).toBe(true);
 
-    expect(prisma.concert.create).toHaveBeenCalledWith(
+    expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
-          artistName: "Prefilled Artist",
-          venue: "Prefilled Venue",
-        }),
+        artistName: "Prefilled Artist",
+        venue: "Prefilled Venue",
       })
     );
   });
@@ -325,16 +310,14 @@ describe("addConcertConversation", () => {
       .mockResolvedValueOnce(null) // time
       .mockResolvedValueOnce(null); // notes
 
-    (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 1 });
+    mockCreate.mockResolvedValue({ id: 1 });
 
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42, prefillData });
 
-    expect(prisma.concert.create).toHaveBeenCalledWith(
+    expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
-          artistName: "Partial Artist",
-          venue: "Venue Name",
-        }),
+        artistName: "Partial Artist",
+        venue: "Venue Name",
       })
     );
   });
@@ -354,7 +337,7 @@ describe("addConcertConversation", () => {
 
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42, prefillData });
 
-    expect(prisma.concert.create).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
     expect(mockCtx.reply).toHaveBeenCalledWith("❌ Cancelled.");
   });
 
@@ -368,7 +351,7 @@ describe("addConcertConversation", () => {
       .mockResolvedValueOnce(null);
 
     const dbError = new Error("Database connection failed");
-    (prisma.concert.create as jest.Mock).mockRejectedValue(dbError);
+    mockCreate.mockRejectedValue(dbError);
 
     await expect(
       addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 })
@@ -386,11 +369,11 @@ describe("addConcertConversation", () => {
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(null);
 
-    (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 1 });
+    mockCreate.mockResolvedValue({ id: 1 });
 
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42, prefillData });
 
-    expect(prisma.concert.create).toHaveBeenCalled();
+    expect(mockCreate).toHaveBeenCalled();
   });
 
   it("handles prefilled data with date containing time", async () => {
@@ -407,7 +390,7 @@ describe("addConcertConversation", () => {
 
     mockConversation.waitForCallbackQuery.mockResolvedValue(confirmCtx);
     (ask as jest.Mock).mockResolvedValueOnce(null); // notes
-    (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 1 });
+    mockCreate.mockResolvedValue({ id: 1 });
 
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42, prefillData });
 
@@ -467,43 +450,41 @@ describe("addConcertConversation", () => {
 
       await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
 
-      expect(prisma.concert.create).not.toHaveBeenCalled();
+      expect(mockCreate).not.toHaveBeenCalled();
       expect(mockCtx.reply).toHaveBeenCalledWith("❌ Concert not added.");
     });
 
     it("creates the concert when the user chooses to add it anyway", async () => {
       answerFullFlow();
       mockCandidates.mockResolvedValue([existing]);
-      (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 57 });
+      mockCreate.mockResolvedValue({ id: 57 });
       pressButton("duplicate_add_anyway");
 
       await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
 
-      expect(prisma.concert.create).toHaveBeenCalledWith(
-        expect.objectContaining({ data: expect.objectContaining({ artistName: "New Title" }) })
-      );
+      expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ artistName: "New Title" }));
     });
 
     it("does not prompt when nothing matches", async () => {
       answerFullFlow();
-      (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 57 });
+      mockCreate.mockResolvedValue({ id: 57 });
 
       await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
 
       expect(mockConversation.waitForCallbackQuery).not.toHaveBeenCalled();
-      expect(prisma.concert.create).toHaveBeenCalled();
+      expect(mockCreate).toHaveBeenCalled();
     });
 
     it("still adds the concert when the duplicate lookup fails", async () => {
       answerFullFlow();
       mockCandidates.mockRejectedValue(new Error("db down"));
-      (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 57 });
+      mockCreate.mockResolvedValue({ id: 57 });
       const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
 
       await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
 
       expect(mockConversation.waitForCallbackQuery).not.toHaveBeenCalled();
-      expect(prisma.concert.create).toHaveBeenCalled();
+      expect(mockCreate).toHaveBeenCalled();
       warn.mockRestore();
     });
   });
@@ -524,16 +505,14 @@ describe("addConcertConversation", () => {
       .mockResolvedValueOnce("Artist Name") // missing artist - first ask
       .mockResolvedValueOnce("FINISH"); // skip remaining optional fields
 
-    (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 1 });
+    mockCreate.mockResolvedValue({ id: 1 });
 
     await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42, prefillData });
 
-    expect(prisma.concert.create).toHaveBeenCalledWith(
+    expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
-          artistName: "Artist Name",
-          venue: "Venue",
-        }),
+        artistName: "Artist Name",
+        venue: "Venue",
       })
     );
   });
