@@ -80,8 +80,8 @@ API_PORT=3001  # Port for Express API server (default: 3001)
 ### 3. Setup database
 
 ```bash
-pnpm exec prisma7 migrate dev   # apply/create migrations (Prisma 7 CLI, migrations only)
-pnpm contract:emit              # refresh src/prisma/contract.* after editing prisma/schema.prisma
+pnpm contract:emit                          # refresh src/prisma/contract.* after editing prisma/schema.prisma
+pnpm exec prisma db update --no-advance-ref  # apply the contract to your database (needs PostgreSQL 15+)
 ```
 
 ### 4. Run the bot

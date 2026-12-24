@@ -82,7 +82,7 @@ sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE burro_staging TO burr
 # Run migrations
 cd /opt/burro_dos_concertos
 pnpm install
-pnpm exec prisma7 migrate deploy
+pnpm exec prisma db update --no-advance-ref
 ```
 
 ### 5. Initial Deployment
@@ -234,7 +234,7 @@ psql postgresql://user:password@localhost:5432/burro_staging
 
 # Run migrations manually
 cd /opt/burro_dos_concertos
-pnpm exec prisma7 migrate deploy
+pnpm exec prisma db update --no-advance-ref
 ```
 
 ### GitHub Actions deployment fails
