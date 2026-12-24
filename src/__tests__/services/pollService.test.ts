@@ -1,5 +1,5 @@
 import { linkPollToConcert, savePollResponse, getPollResponses } from "#/services/pollService";
-import { ResponseType } from "@prisma/client";
+import { ResponseType } from "#/prisma/types";
 
 // Mock Prisma 8 client
 const mockConcertWhere = jest.fn();

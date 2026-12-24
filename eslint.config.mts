@@ -28,7 +28,7 @@ export default defineConfig([
       "no-var": "error",
     },
   },
-  globalIgnores(["src/generated/**", "web/**"]),
+  globalIgnores(["src/generated/**", "src/prisma/contract.d.ts", "web/**"]),
   tseslint.configs.recommended,
   // optional: tests
   {

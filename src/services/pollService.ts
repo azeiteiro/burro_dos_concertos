@@ -1,5 +1,5 @@
 import { db } from "#/prisma/db";
-import { ResponseType } from "@prisma/client";
+import { ResponseType } from "#/prisma/types";
 import pino from "pino";
 
 const logger = pino({ name: "pollService" });

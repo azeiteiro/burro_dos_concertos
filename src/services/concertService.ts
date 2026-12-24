@@ -1,6 +1,6 @@
 import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "#/prisma/db";
-import { ResponseType } from "@prisma/client";
+import { ResponseType } from "#/prisma/types";
 import { startOfDay } from "date-fns";
 import pino from "pino";
 

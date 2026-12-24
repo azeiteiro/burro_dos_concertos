@@ -16,7 +16,7 @@
  *   - without concerts or responses
  */
 import { Api, GrammyError } from "grammy";
-import { prisma } from "../src/config/db";
+import { db } from "../src/prisma/db";
 import { isActiveMember } from "../src/middleware/groupMembership";
 
 const DELAY_MS = 200;
@@ -54,10 +54,18 @@ async function main() {
   console.log(`Mode:     ${shouldDelete ? "DELETE confirmed stray users" : "read-only"}\n`);
 
   const api = new Api(BOT_TOKEN);
-  const users = await prisma.user.findMany({
-    orderBy: { id: "asc" },
-    include: { _count: { select: { concerts: true, responses: true } } },
-  });
+  const users = await db.orm.public.User.orderBy((u) => u.id.asc()).all();
+
+  // Per-user row counts, used by the "has data" safety check before any delete
+  const countByUser = (rows: { userId: number }[]) => {
+    const counts = new Map<number, number>();
+    for (const { userId } of rows) {
+      counts.set(userId, (counts.get(userId) ?? 0) + 1);
+    }
+    return counts;
+  };
+  const concertCounts = countByUser(await db.orm.public.Concert.select("userId").all());
+  const responseCounts = countByUser(await db.orm.public.ConcertResponse.select("userId").all());
 
   const rows: Row[] = [];
   const deletable: number[] = [];
@@ -80,7 +88,9 @@ async function main() {
       }
     }
 
-    const hasData = user._count.concerts > 0 || user._count.responses > 0;
+    const concerts = concertCounts.get(user.id) ?? 0;
+    const responses = responseCounts.get(user.id) ?? 0;
+    const hasData = concerts > 0 || responses > 0;
     if (confirmedNonMember && user.role === "User" && !hasData) {
       deletable.push(user.id);
     }
@@ -91,8 +101,8 @@ async function main() {
       username: user.username ? `@${user.username}` : "-",
       name: [user.firstName, user.lastName].filter(Boolean).join(" ") || "-",
       role: user.role,
-      concerts: user._count.concerts,
-      responses: user._count.responses,
+      concerts,
+      responses,
       status,
     });
 
@@ -123,8 +133,8 @@ async function main() {
     return;
   }
 
-  const result = await prisma.user.deleteMany({ where: { id: { in: deletable } } });
-  console.log(`\nDeleted ${result.count} users (ids: ${deletable.join(", ")}).`);
+  const deleted = await db.orm.public.User.where((u) => u.id.in(deletable)).deleteAndCount();
+  console.log(`\nDeleted ${deleted} users (ids: ${deletable.join(", ")}).`);
 }
 
 main()
@@ -132,4 +142,4 @@ main()
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   })
-  .finally(() => prisma.$disconnect());
+  .finally(() => db.close());

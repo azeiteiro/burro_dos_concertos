@@ -2,7 +2,7 @@ import request from "supertest";
 import express from "express";
 import apiRoutes from "#/api/routes";
 import * as pollService from "#/services/pollService";
-import { ResponseType } from "@prisma/client";
+import { ResponseType } from "#/prisma/types";
 
 // Routes and concertService run on the Prisma 8 client
 const mockUserWhere = jest.fn();

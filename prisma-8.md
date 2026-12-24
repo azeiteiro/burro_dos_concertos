@@ -1,5 +1,7 @@
 # Welcome to Prisma ORM 8!
 
+> **Status:** the app now runs entirely on the Prisma 8 client (`src/prisma/db.ts`); the Prisma 7 client, adapter and `prisma generate` steps are gone. The only Prisma 7 piece left is its CLI (`@prisma/prisma7`, `prisma7.config.ts`), kept for `prisma7 migrate dev|deploy` because Prisma 8's `db update` / `db migrate` need PostgreSQL 15+ and have not been verified against this project's databases. Row types and the `ResponseType` constant live in `src/prisma/types.ts`.
+
 Prisma ORM lets you query your database in simple, easy-to-read TypeScript. This project keeps its Prisma 7 schema and migrations, and Prisma 8 reads that schema as its contract source, so both run side by side while you move your code over.
 
 ## Requirements

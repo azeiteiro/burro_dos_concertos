@@ -1,6 +1,6 @@
 import { Bot, Api, GrammyError } from "grammy";
 import { db } from "#/prisma/db";
-import { User } from "@prisma/client";
+import type { User } from "#/prisma/types";
 import logger from "#/config/logger";
 import cron from "node-cron";
 import { getR2Storage } from "./r2Storage";

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "#/prisma/db";
-import { ResponseType } from "@prisma/client";
+import { ResponseType } from "#/prisma/types";
 import { getPollResponses } from "#/services/pollService";
 import {
   getAllConcerts,

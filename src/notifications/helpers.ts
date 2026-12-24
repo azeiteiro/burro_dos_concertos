@@ -1,6 +1,6 @@
 import { and } from "@prisma/orm-postgres/orm-client";
 import { db } from "#/prisma/db";
-import { Concert } from "@prisma/client";
+import type { Concert } from "#/prisma/types";
 import { Bot, Context } from "grammy";
 import { format, startOfDay, endOfDay } from "date-fns";
 import pino from "pino";

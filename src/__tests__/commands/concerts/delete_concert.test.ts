@@ -1,14 +1,13 @@
 import { deleteConcertCommand } from "#/commands/concerts/delete_concert";
-import { prisma } from "#/config/db";
 import { CommandContext } from "grammy";
 import { ConversationFlavor } from "@grammyjs/conversations";
 import { BotContext } from "#/types/global";
 
-// ---- Mock Prisma ----
-jest.mock("#/config/db", () => ({
-  prisma: {
-    user: { upsert: jest.fn() },
-  },
+// ---- Mock Prisma 8 ----
+// Prisma 8: User.upsert({ conflictOn, update, create })
+const mockUpsert = jest.fn();
+jest.mock("#/prisma/db", () => ({
+  db: { orm: { public: { User: { upsert: (input: unknown) => mockUpsert(input) } } } },
 }));
 
 describe("deleteConcertCommand", () => {
@@ -31,11 +30,11 @@ describe("deleteConcertCommand", () => {
     await deleteConcertCommand(ctx as any);
 
     expect(ctx.reply).toHaveBeenCalledWith("❌ Could not identify user.");
-    expect(prisma.user.upsert).not.toHaveBeenCalled();
+    expect(mockUpsert).not.toHaveBeenCalled();
   });
 
   it("upserts the user and enters the deleteConcertConversation", async () => {
-    (prisma.user.upsert as jest.Mock).mockResolvedValue(dbUser);
+    mockUpsert.mockResolvedValue(dbUser);
 
     const enterMock = jest.fn();
     const ctx: Partial<CommandContext<ConversationFlavor<BotContext>>> = {
@@ -46,8 +45,8 @@ describe("deleteConcertCommand", () => {
 
     await deleteConcertCommand(ctx as any);
 
-    expect(prisma.user.upsert).toHaveBeenCalledWith({
-      where: { telegramId: BigInt(tgUser.id) },
+    expect(mockUpsert).toHaveBeenCalledWith({
+      conflictOn: ["telegramId"],
       update: {
         username: tgUser.username,
         firstName: tgUser.first_name,

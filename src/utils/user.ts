@@ -1,10 +1,10 @@
-import { prisma } from "#/config/db";
+import { db } from "#/prisma/db";
 import { BotContext } from "#/types/global";
 import { User } from "grammy/types";
 
 export const findOrCreateUser = (tgUser: User) => {
-  return prisma.user.upsert({
-    where: { telegramId: BigInt(tgUser.id) },
+  return db.orm.public.User.upsert({
+    conflictOn: ["telegramId"],
     update: {
       username: tgUser.username ?? undefined,
       firstName: tgUser.first_name ?? undefined,
@@ -31,9 +31,7 @@ export const isAdmin = async (ctx: BotContext) => {
   }
 
   // Check database role
-  const user = await prisma.user.findUnique({
-    where: { telegramId: BigInt(telegramId) },
-  });
+  const user = await db.orm.public.User.where({ telegramId: BigInt(telegramId) }).first();
 
   // Admin and Moderator roles have admin privileges
   return user?.role === "Admin" || user?.role === "Moderator";
@@ -43,9 +41,7 @@ export const isAdmin = async (ctx: BotContext) => {
  * Gets all admin users from the database (excludes moderators)
  */
 export const getAllAdmins = async () => {
-  const admins = await prisma.user.findMany({
-    where: { role: "Admin" },
-  });
+  const admins = await db.orm.public.User.where({ role: "Admin" }).all();
 
   return admins;
 };

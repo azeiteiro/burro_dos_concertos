@@ -1,4 +1,4 @@
-import { Concert, User } from "@prisma/client";
+import type { Concert, User } from "#/prisma/types";
 
 export const createMockUser = (overrides?: Partial<User>): User => ({
   id: 1,

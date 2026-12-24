@@ -7,7 +7,7 @@ import {
   notifyNewConcert,
 } from "#/notifications/helpers";
 import { Context } from "grammy";
-import { Concert } from "@prisma/client";
+import type { Concert } from "#/prisma/types";
 
 process.env.GROUP_ID = "123456789";
 

@@ -26,11 +26,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --force
 
-      - name: Generate Prisma Client
-        run: pnpm exec prisma7 generate
-        env:
-          DATABASE_URL: postgresql://test:test@localhost:5432/test
-
       - name: Run ESLint (Backend)
         run: pnpm lint
 

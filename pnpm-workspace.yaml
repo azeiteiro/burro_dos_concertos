@@ -7,7 +7,6 @@ allowBuilds:
   prisma: true
   re2: true
   unrs-resolver: true
-  '@prisma/client': true
   puppeteer: false
   '@parcel/watcher': true
 

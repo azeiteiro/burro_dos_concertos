@@ -5,7 +5,7 @@ import { db } from "#/prisma/db";
 import { BotContext } from "#/types/global";
 import { logAction } from "#/utils/logger";
 import { canDeleteConcert } from "#/utils/helpers";
-import { Concert } from "@prisma/client";
+import type { Concert } from "#/prisma/types";
 
 export const deleteConcertConversation = async (
   conversation: Conversation<BotContext>,

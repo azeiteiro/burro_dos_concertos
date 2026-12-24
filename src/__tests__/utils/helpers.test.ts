@@ -1,4 +1,22 @@
-import { ask, canDeleteConcert, canEditConcert } from "#/utils/helpers";
+import { ask, canDeleteConcert, canEditConcert, getUserByTelegramId } from "#/utils/helpers";
+
+// Prisma 8: User.where({ telegramId }).first()
+const mockWhere = jest.fn();
+const mockFirst = jest.fn();
+jest.mock("#/prisma/db", () => ({
+  db: {
+    orm: {
+      public: {
+        User: {
+          where: (filter: unknown) => {
+            mockWhere(filter);
+            return { first: () => mockFirst() };
+          },
+        },
+      },
+    },
+  },
+}));
 
 describe("ask helper", () => {
   let ctx: any;
@@ -147,5 +165,21 @@ describe("Permission helpers", () => {
     it("prevents unknown role from editing", () => {
       expect(canEditConcert(mockConcert as any, 10, "Guest")).toBe(false);
     });
+  });
+});
+
+describe("getUserByTelegramId", () => {
+  it("looks the user up by Telegram ID as a bigint", async () => {
+    const user = { id: 1, role: "User" };
+    mockFirst.mockResolvedValue(user);
+
+    await expect(getUserByTelegramId(12345)).resolves.toBe(user);
+    expect(mockWhere).toHaveBeenCalledWith({ telegramId: BigInt(12345) });
+  });
+
+  it("returns null when the user does not exist", async () => {
+    mockFirst.mockResolvedValue(null);
+
+    await expect(getUserByTelegramId(999)).resolves.toBeNull();
   });
 });

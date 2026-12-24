@@ -1,7 +1,7 @@
 import { Conversation } from "@grammyjs/conversations";
 import { Context, InlineKeyboard } from "grammy";
 import { db } from "#/prisma/db";
-import { Concert } from "@prisma/client";
+import type { Concert } from "#/prisma/types";
 import { ask, canEditConcert } from "#/utils/helpers";
 import { validateConcertInput } from "#/utils/validators";
 import { logAction } from "#/utils/logger";

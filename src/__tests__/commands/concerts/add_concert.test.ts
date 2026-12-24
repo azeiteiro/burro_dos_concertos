@@ -1,11 +1,10 @@
-jest.mock("#/config/db", () => ({
-  prisma: {
-    user: { upsert: jest.fn() },
-  },
+// Prisma 8: User.upsert({ conflictOn, update, create })
+const mockUpsert = jest.fn();
+jest.mock("#/prisma/db", () => ({
+  db: { orm: { public: { User: { upsert: (input: unknown) => mockUpsert(input) } } } },
 }));
 
 import { addConcertCommand } from "#/commands/concerts/add_concert";
-import { prisma } from "#/config/db";
 
 describe("addConcertCommand", () => {
   let ctx: any;
@@ -31,13 +30,13 @@ describe("addConcertCommand", () => {
   });
 
   it("upserts user and enters conversation", async () => {
-    (prisma.user.upsert as jest.Mock).mockResolvedValue({ id: 1 });
+    mockUpsert.mockResolvedValue({ id: 1 });
 
     await addConcertCommand(ctx);
 
-    expect(prisma.user.upsert).toHaveBeenCalledWith(
+    expect(mockUpsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { telegramId: BigInt(123) },
+        conflictOn: ["telegramId"],
       })
     );
     expect(ctx.conversation.enter).toHaveBeenCalledWith("addConcertConversation", { dbUserId: 1 });
