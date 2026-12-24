@@ -80,8 +80,8 @@ API_PORT=3001  # Port for Express API server (default: 3001)
 ### 3. Setup database
 
 ```bash
-pnpm exec prisma migrate dev
-pnpm exec prisma generate
+pnpm exec prisma7 migrate dev
+pnpm exec prisma7 generate
 ```
 
 ### 4. Run the bot

@@ -1,4 +1,5 @@
-import { prisma } from "#/config/db";
+import { and } from "@prisma/orm-postgres/orm-client";
+import { db } from "#/prisma/db";
 import { Concert } from "@prisma/client";
 import { Bot, Context } from "grammy";
 import { format, startOfDay, endOfDay } from "date-fns";
@@ -45,12 +46,11 @@ export const sendTodayConcerts = async (bot: Bot) => {
     const dayStart = startOfDay(today);
     const dayEnd = endOfDay(today);
 
-    const concerts = await prisma.concert.findMany({
-      where: {
-        concertDate: { gte: dayStart, lte: dayEnd },
-      },
-      orderBy: { concertTime: "asc" },
-    });
+    const concerts = await db.orm.public.Concert.where((c) =>
+      and(c.concertDate.gte(dayStart), c.concertDate.lte(dayEnd))
+    )
+      .orderBy((c) => c.concertTime.asc())
+      .all();
 
     if (!concerts.length) {
       logger.info("No concerts today - skipping notification");
@@ -81,12 +81,11 @@ export const sendWeekConcerts = async (bot: Bot) => {
     weekEnd.setDate(today.getDate() + 7);
     const weekEndDay = endOfDay(weekEnd);
 
-    const concerts = await prisma.concert.findMany({
-      where: {
-        concertDate: { gte: weekStart, lte: weekEndDay },
-      },
-      orderBy: { concertDate: "asc" },
-    });
+    const concerts = await db.orm.public.Concert.where((c) =>
+      and(c.concertDate.gte(weekStart), c.concertDate.lte(weekEndDay))
+    )
+      .orderBy((c) => c.concertDate.asc())
+      .all();
 
     if (!concerts.length) {
       logger.info("No concerts this week - skipping notification");
@@ -132,12 +131,11 @@ export const sendMonthConcerts = async (bot: Bot) => {
     const startMonth = startOfDay(new Date(today.getFullYear(), today.getMonth(), 1));
     const endMonth = endOfDay(new Date(today.getFullYear(), today.getMonth() + 1, 0));
 
-    const concerts = await prisma.concert.findMany({
-      where: {
-        concertDate: { gte: startMonth, lte: endMonth },
-      },
-      orderBy: { concertDate: "asc" },
-    });
+    const concerts = await db.orm.public.Concert.where((c) =>
+      and(c.concertDate.gte(startMonth), c.concertDate.lte(endMonth))
+    )
+      .orderBy((c) => c.concertDate.asc())
+      .all();
 
     if (!concerts.length) {
       logger.info("No concerts this month - skipping notification");

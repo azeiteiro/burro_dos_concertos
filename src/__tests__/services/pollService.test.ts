@@ -1,19 +1,46 @@
-import { prisma } from "#/config/db";
 import { linkPollToConcert, savePollResponse, getPollResponses } from "#/services/pollService";
 import { ResponseType } from "@prisma/client";
 
-jest.mock("#/config/db", () => ({
-  prisma: {
-    concert: {
-      update: jest.fn(),
-      findUnique: jest.fn(),
+// Mock Prisma 8 client
+const mockConcertWhere = jest.fn();
+const mockConcertSelect = jest.fn();
+const mockConcertFirst = jest.fn();
+const mockConcertUpdateFirst = jest.fn();
+const mockResponseWhere = jest.fn();
+const mockResponseInclude = jest.fn();
+const mockResponseAll = jest.fn();
+const mockResponseUpsert = jest.fn();
+jest.mock("#/prisma/db", () => {
+  const concert = {
+    where: (filter: unknown) => {
+      mockConcertWhere(filter);
+      return concert;
     },
-    concertResponse: {
-      upsert: jest.fn(),
-      findMany: jest.fn(),
+    select: (...fields: string[]) => {
+      mockConcertSelect(...fields);
+      return concert;
     },
-  },
-}));
+    first: () => mockConcertFirst(),
+    updateFirst: (data: unknown) => mockConcertUpdateFirst(data),
+  };
+  // include("user", refine): records the relation name and the fields the refinement selects
+  const userRefinement = {
+    select: (...fields: string[]) => fields,
+  };
+  const response = {
+    where: (filter: unknown) => {
+      mockResponseWhere(filter);
+      return response;
+    },
+    include: (relation: string, refine: (u: typeof userRefinement) => unknown) => {
+      mockResponseInclude(relation, refine(userRefinement));
+      return response;
+    },
+    all: () => mockResponseAll(),
+    upsert: (input: unknown) => mockResponseUpsert(input),
+  };
+  return { db: { orm: { public: { Concert: concert, ConcertResponse: response } } } };
+});
 
 describe("pollService", () => {
   beforeEach(() => {
@@ -22,21 +49,19 @@ describe("pollService", () => {
 
   describe("linkPollToConcert", () => {
     it("should link poll to concert successfully", async () => {
-      (prisma.concert.update as jest.Mock).mockResolvedValue({});
+      mockConcertUpdateFirst.mockResolvedValue({});
 
       await linkPollToConcert(1, "poll123", 456);
 
-      expect(prisma.concert.update).toHaveBeenCalledWith({
-        where: { id: 1 },
-        data: {
-          pollId: "poll123",
-          pollMessageId: BigInt(456),
-        },
+      expect(mockConcertWhere).toHaveBeenCalledWith({ id: 1 });
+      expect(mockConcertUpdateFirst).toHaveBeenCalledWith({
+        pollId: "poll123",
+        pollMessageId: BigInt(456),
       });
     });
 
     it("should throw error if update fails", async () => {
-      (prisma.concert.update as jest.Mock).mockRejectedValue(new Error("DB error"));
+      mockConcertUpdateFirst.mockRejectedValue(new Error("DB error"));
 
       await expect(linkPollToConcert(1, "poll123", 456)).rejects.toThrow("DB error");
     });
@@ -44,46 +69,39 @@ describe("pollService", () => {
 
   describe("savePollResponse", () => {
     it("should save poll response for going option", async () => {
-      (prisma.concert.findUnique as jest.Mock).mockResolvedValue({
+      mockConcertFirst.mockResolvedValue({
         id: 1,
         pollId: "poll123",
       });
-      (prisma.concertResponse.upsert as jest.Mock).mockResolvedValue({});
+      mockResponseUpsert.mockResolvedValue({});
 
       await savePollResponse("poll123", 10, 0);
 
-      expect(prisma.concert.findUnique).toHaveBeenCalledWith({
-        where: { pollId: "poll123" },
-      });
-      expect(prisma.concertResponse.upsert).toHaveBeenCalledWith({
-        where: {
-          concertId_userId: {
-            concertId: 1,
-            userId: 10,
-          },
-        },
-        update: {
-          responseType: ResponseType.going,
-          updatedAt: expect.any(Date),
-        },
+      expect(mockConcertWhere).toHaveBeenCalledWith({ pollId: "poll123" });
+      expect(mockResponseUpsert).toHaveBeenCalledWith({
         create: {
           concertId: 1,
           userId: 10,
           responseType: ResponseType.going,
         },
+        update: {
+          responseType: ResponseType.going,
+          updatedAt: expect.any(Date),
+        },
+        conflictOn: ["concertId", "userId"],
       });
     });
 
     it("should save poll response for interested option", async () => {
-      (prisma.concert.findUnique as jest.Mock).mockResolvedValue({
+      mockConcertFirst.mockResolvedValue({
         id: 1,
         pollId: "poll123",
       });
-      (prisma.concertResponse.upsert as jest.Mock).mockResolvedValue({});
+      mockResponseUpsert.mockResolvedValue({});
 
       await savePollResponse("poll123", 10, 1);
 
-      expect(prisma.concertResponse.upsert).toHaveBeenCalledWith(
+      expect(mockResponseUpsert).toHaveBeenCalledWith(
         expect.objectContaining({
           update: expect.objectContaining({
             responseType: ResponseType.interested,
@@ -96,15 +114,15 @@ describe("pollService", () => {
     });
 
     it("should save poll response for not going option", async () => {
-      (prisma.concert.findUnique as jest.Mock).mockResolvedValue({
+      mockConcertFirst.mockResolvedValue({
         id: 1,
         pollId: "poll123",
       });
-      (prisma.concertResponse.upsert as jest.Mock).mockResolvedValue({});
+      mockResponseUpsert.mockResolvedValue({});
 
       await savePollResponse("poll123", 10, 2);
 
-      expect(prisma.concertResponse.upsert).toHaveBeenCalledWith(
+      expect(mockResponseUpsert).toHaveBeenCalledWith(
         expect.objectContaining({
           update: expect.objectContaining({
             responseType: ResponseType.not_going,
@@ -117,22 +135,22 @@ describe("pollService", () => {
     });
 
     it("should return early if concert not found", async () => {
-      (prisma.concert.findUnique as jest.Mock).mockResolvedValue(null);
+      mockConcertFirst.mockResolvedValue(null);
 
       await savePollResponse("poll123", 10, 0);
 
-      expect(prisma.concertResponse.upsert).not.toHaveBeenCalled();
+      expect(mockResponseUpsert).not.toHaveBeenCalled();
     });
 
     it("should return early if invalid option ID", async () => {
-      (prisma.concert.findUnique as jest.Mock).mockResolvedValue({
+      mockConcertFirst.mockResolvedValue({
         id: 1,
         pollId: "poll123",
       });
 
       await savePollResponse("poll123", 10, 999);
 
-      expect(prisma.concertResponse.upsert).not.toHaveBeenCalled();
+      expect(mockResponseUpsert).not.toHaveBeenCalled();
     });
   });
 
@@ -162,24 +180,18 @@ describe("pollService", () => {
         },
       ];
 
-      (prisma.concertResponse.findMany as jest.Mock).mockResolvedValue(mockResponses);
+      mockResponseAll.mockResolvedValue(mockResponses);
 
       const result = await getPollResponses(1);
 
-      expect(prisma.concertResponse.findMany).toHaveBeenCalledWith({
-        where: { concertId: 1 },
-        include: {
-          user: {
-            select: {
-              telegramId: true,
-              username: true,
-              firstName: true,
-              lastName: true,
-              profilePhotoUrl: true,
-            },
-          },
-        },
-      });
+      expect(mockResponseWhere).toHaveBeenCalledWith({ concertId: 1 });
+      expect(mockResponseInclude).toHaveBeenCalledWith("user", [
+        "telegramId",
+        "username",
+        "firstName",
+        "lastName",
+        "profilePhotoUrl",
+      ]);
 
       expect(result.going).toHaveLength(2);
       expect(result.interested).toHaveLength(1);
@@ -187,7 +199,7 @@ describe("pollService", () => {
     });
 
     it("should handle empty responses", async () => {
-      (prisma.concertResponse.findMany as jest.Mock).mockResolvedValue([]);
+      mockResponseAll.mockResolvedValue([]);
 
       const result = await getPollResponses(1);
 

@@ -18,11 +18,11 @@ pnpm install --frozen-lockfile
 
 # Generate Prisma client
 echo "🔧 Generating Prisma client..."
-pnpm exec prisma generate
+pnpm exec prisma7 generate
 
-# Run database migrations
+# Run database migrations (Prisma 7 still owns migrations until the Prisma 8 handover)
 echo "🗄️  Running database migrations..."
-pnpm exec prisma migrate deploy
+pnpm exec prisma7 migrate deploy
 
 # Build the project
 echo "🔨 Building project..."

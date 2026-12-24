@@ -11,10 +11,18 @@ jest.mock("#/config/db", () => ({
     concert: {
       create: jest.fn(),
       findUnique: jest.fn(),
-      findMany: jest.fn(),
     },
   },
 }));
+
+// Duplicate detection runs on Prisma 8: Concert.where(...).select(...).orderBy(...).all()
+const mockCandidates = jest.fn();
+jest.mock("#/prisma/db", () => {
+  const chain: Record<string, unknown> = {};
+  chain.where = chain.select = chain.orderBy = () => chain;
+  chain.all = () => mockCandidates();
+  return { db: { orm: { public: { Concert: chain } } } };
+});
 
 jest.mock("#/services/artistImageService", () => ({
   updateConcertArtistImage: jest.fn().mockResolvedValue(true),
@@ -33,7 +41,7 @@ describe("addConcertConversation", () => {
     jest.clearAllMocks();
 
     (prisma.concert.findUnique as jest.Mock).mockResolvedValue({ id: 1 });
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([]);
+    mockCandidates.mockResolvedValue([]);
 
     mockConversation = {
       external: jest.fn((fn: any) => fn()),
@@ -438,7 +446,7 @@ describe("addConcertConversation", () => {
 
     it("asks for confirmation when the same venue and date already exist", async () => {
       answerFullFlow();
-      (prisma.concert.findMany as jest.Mock).mockResolvedValue([existing]);
+      mockCandidates.mockResolvedValue([existing]);
       pressButton("duplicate_cancel");
 
       await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
@@ -454,7 +462,7 @@ describe("addConcertConversation", () => {
 
     it("does not create the concert when the user cancels", async () => {
       answerFullFlow();
-      (prisma.concert.findMany as jest.Mock).mockResolvedValue([existing]);
+      mockCandidates.mockResolvedValue([existing]);
       pressButton("duplicate_cancel");
 
       await addConcertConversation(mockConversation, mockCtx, { dbUserId: 42 });
@@ -465,7 +473,7 @@ describe("addConcertConversation", () => {
 
     it("creates the concert when the user chooses to add it anyway", async () => {
       answerFullFlow();
-      (prisma.concert.findMany as jest.Mock).mockResolvedValue([existing]);
+      mockCandidates.mockResolvedValue([existing]);
       (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 57 });
       pressButton("duplicate_add_anyway");
 
@@ -488,7 +496,7 @@ describe("addConcertConversation", () => {
 
     it("still adds the concert when the duplicate lookup fails", async () => {
       answerFullFlow();
-      (prisma.concert.findMany as jest.Mock).mockRejectedValue(new Error("db down"));
+      mockCandidates.mockRejectedValue(new Error("db down"));
       (prisma.concert.create as jest.Mock).mockResolvedValue({ id: 57 });
       const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
 

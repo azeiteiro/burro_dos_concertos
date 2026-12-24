@@ -6,16 +6,43 @@ jest.mock("#/services/spotify/spotifyClient", () => ({
   })),
 }));
 
-// Mock Prisma
-jest.mock("#/config/db", () => ({
-  prisma: {
-    concert: {
-      findUnique: jest.fn(),
-      update: jest.fn(),
-      findMany: jest.fn(),
+// Mock Prisma 8 client: Concert.where(...).select(...).orderBy(...).all() / .first() / .updateFirst(data)
+const mockWhere = jest.fn();
+const mockSelect = jest.fn();
+const mockOrderBy = jest.fn();
+const mockAll = jest.fn();
+const mockFirst = jest.fn();
+const mockUpdateFirst = jest.fn();
+jest.mock("#/prisma/db", () => {
+  // Column proxy: records what the where/orderBy callbacks ask for
+  const columns = new Proxy(
+    {},
+    {
+      get: (_target, field) => ({
+        gte: (value: unknown) => ({ field, op: "gte", value }),
+        asc: () => ({ field, dir: "asc" }),
+      }),
+    }
+  );
+  const chain = {
+    where: (filter: unknown) => {
+      mockWhere(typeof filter === "function" ? filter(columns) : filter);
+      return chain;
     },
-  },
-}));
+    select: (...fields: string[]) => {
+      mockSelect(...fields);
+      return chain;
+    },
+    orderBy: (order: (c: unknown) => unknown) => {
+      mockOrderBy(order(columns));
+      return chain;
+    },
+    all: () => mockAll(),
+    first: () => mockFirst(),
+    updateFirst: (data: unknown) => mockUpdateFirst(data),
+  };
+  return { db: { orm: { public: { Concert: chain } } } };
+});
 
 // Mock node-cron
 jest.mock("node-cron", () => ({
@@ -28,7 +55,6 @@ import {
   syncAllArtistImages,
   scheduleArtistImageSync,
 } from "#/services/artistImageService";
-import { prisma } from "#/config/db";
 import cron from "node-cron";
 
 describe("ArtistImageService - fetchArtistImage", () => {
@@ -151,9 +177,9 @@ describe("ArtistImageService - updateConcertArtistImage", () => {
       external_urls: { spotify: "https://open.spotify.com/artist/radio" },
     };
 
-    (prisma.concert.findUnique as jest.Mock).mockResolvedValue(mockConcert);
+    mockFirst.mockResolvedValue(mockConcert);
     mockSearchArtist = jest.fn().mockResolvedValue(mockArtist);
-    (prisma.concert.update as jest.Mock).mockResolvedValue({
+    mockUpdateFirst.mockResolvedValue({
       ...mockConcert,
       artistImageUrl: "https://image.url/radiohead.jpg",
       spotifyArtistId: "spotify_radiohead",
@@ -162,16 +188,12 @@ describe("ArtistImageService - updateConcertArtistImage", () => {
     const result = await updateConcertArtistImage(1);
 
     expect(result).toBe(true);
-    expect(prisma.concert.findUnique).toHaveBeenCalledWith({
-      where: { id: 1 },
-      select: { id: true, artistName: true },
-    });
-    expect(prisma.concert.update).toHaveBeenCalledWith({
-      where: { id: 1 },
-      data: {
-        artistImageUrl: "https://image.url/radiohead.jpg",
-        spotifyArtistId: "spotify_radiohead",
-      },
+    expect(mockWhere).toHaveBeenNthCalledWith(1, { id: 1 });
+    expect(mockSelect).toHaveBeenCalledWith("id", "artistName");
+    expect(mockWhere).toHaveBeenNthCalledWith(2, { id: 1 });
+    expect(mockUpdateFirst).toHaveBeenCalledWith({
+      artistImageUrl: "https://image.url/radiohead.jpg",
+      spotifyArtistId: "spotify_radiohead",
     });
   });
 
@@ -184,9 +206,9 @@ describe("ArtistImageService - updateConcertArtistImage", () => {
       userId: 1,
     };
 
-    (prisma.concert.findUnique as jest.Mock).mockResolvedValue(mockConcert);
+    mockFirst.mockResolvedValue(mockConcert);
     mockSearchArtist = jest.fn().mockResolvedValue(null);
-    (prisma.concert.update as jest.Mock).mockResolvedValue({
+    mockUpdateFirst.mockResolvedValue({
       ...mockConcert,
       artistImageUrl: null,
       spotifyArtistId: null,
@@ -195,22 +217,20 @@ describe("ArtistImageService - updateConcertArtistImage", () => {
     const result = await updateConcertArtistImage(2);
 
     expect(result).toBe(true);
-    expect(prisma.concert.update).toHaveBeenCalledWith({
-      where: { id: 2 },
-      data: {
-        artistImageUrl: null,
-        spotifyArtistId: null,
-      },
+    expect(mockWhere).toHaveBeenLastCalledWith({ id: 2 });
+    expect(mockUpdateFirst).toHaveBeenCalledWith({
+      artistImageUrl: null,
+      spotifyArtistId: null,
     });
   });
 
   it("should return false if concert not found", async () => {
-    (prisma.concert.findUnique as jest.Mock).mockResolvedValue(null);
+    mockFirst.mockResolvedValue(null);
 
     const result = await updateConcertArtistImage(999);
 
     expect(result).toBe(false);
-    expect(prisma.concert.update).not.toHaveBeenCalled();
+    expect(mockUpdateFirst).not.toHaveBeenCalled();
   });
 
   it("should return false and log error if update fails", async () => {
@@ -222,9 +242,9 @@ describe("ArtistImageService - updateConcertArtistImage", () => {
       userId: 1,
     };
 
-    (prisma.concert.findUnique as jest.Mock).mockResolvedValue(mockConcert);
+    mockFirst.mockResolvedValue(mockConcert);
     mockSearchArtist = jest.fn().mockResolvedValue(null);
-    (prisma.concert.update as jest.Mock).mockRejectedValue(new Error("DB Error"));
+    mockUpdateFirst.mockRejectedValue(new Error("DB Error"));
 
     const result = await updateConcertArtistImage(3);
 
@@ -277,29 +297,35 @@ describe("ArtistImageService - syncAllArtistImages", () => {
       external_urls: { spotify: "https://spotify.com/2" },
     };
 
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue(mockConcerts);
+    mockAll.mockResolvedValue(mockConcerts);
     mockSearchArtist = jest
       .fn()
       .mockResolvedValueOnce(mockArtist1)
       .mockResolvedValueOnce(mockArtist2);
-    (prisma.concert.update as jest.Mock).mockResolvedValue({});
+    mockUpdateFirst.mockResolvedValue({});
 
     const result = await syncAllArtistImages();
 
-    expect(prisma.concert.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          concertDate: {
-            gte: expect.any(Date),
-          },
-        },
-      })
+    expect(mockWhere).toHaveBeenCalledWith({
+      field: "concertDate",
+      op: "gte",
+      value: expect.any(Date),
+    });
+    expect(mockSelect).toHaveBeenCalledWith(
+      "id",
+      "artistName",
+      "artistImageUrl",
+      "spotifyArtistId"
     );
+    expect(mockOrderBy).toHaveBeenCalledWith({ field: "id", dir: "asc" });
     expect(result.success).toBe(2);
     expect(result.failed).toBe(0);
     expect(result.skipped).toBe(1);
     expect(result.errors).toHaveLength(0);
-    expect(prisma.concert.update).toHaveBeenCalledTimes(2);
+    expect(mockUpdateFirst).toHaveBeenCalledTimes(2);
+    expect(mockWhere).toHaveBeenCalledWith({ id: 1 });
+    expect(mockWhere).toHaveBeenCalledWith({ id: 2 });
+    expect(mockWhere).not.toHaveBeenCalledWith({ id: 3 });
   });
 
   it("should handle mix of success, failure, and skip", async () => {
@@ -318,9 +344,9 @@ describe("ArtistImageService - syncAllArtistImages", () => {
       external_urls: { spotify: "https://spotify.com/success" },
     };
 
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue(mockConcerts);
+    mockAll.mockResolvedValue(mockConcerts);
     mockSearchArtist = jest.fn().mockResolvedValueOnce(mockArtist).mockResolvedValueOnce(null); // Second artist not found, but still succeeds
-    (prisma.concert.update as jest.Mock)
+    mockUpdateFirst
       .mockResolvedValueOnce({}) // First update succeeds
       .mockRejectedValueOnce(new Error("DB Error")); // Second update fails
 
@@ -334,7 +360,7 @@ describe("ArtistImageService - syncAllArtistImages", () => {
   });
 
   it("should return zero counts if no concerts exist", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([]);
+    mockAll.mockResolvedValue([]);
 
     const result = await syncAllArtistImages();
 

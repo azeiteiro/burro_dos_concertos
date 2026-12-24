@@ -13,7 +13,7 @@ RUN apt-get update -y && \
 RUN corepack enable && corepack prepare pnpm@latest --activate
 
 # Copy dependency files (root and workspace)
-COPY package.json pnpm-lock.yaml tsconfig.json pnpm-workspace.yaml prisma.config.ts ./
+COPY package.json pnpm-lock.yaml tsconfig.json pnpm-workspace.yaml prisma7.config.ts ./
 COPY prisma ./prisma
 
 # Copy web app files
@@ -27,7 +27,7 @@ COPY web/public ./web/public
 RUN pnpm install --frozen-lockfile
 
 # Generate Prisma client with the new schema
-RUN pnpm exec prisma generate
+RUN pnpm exec prisma7 generate
 
 # Build Mini App with production API URL
 ARG VITE_API_URL
@@ -53,7 +53,7 @@ RUN corepack enable && corepack prepare pnpm@latest --activate
 ENV NODE_ENV=production
 
 # Copy package files
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml prisma.config.ts ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml prisma7.config.ts ./
 COPY prisma ./prisma
 
 # Fetch, install, generate the Prisma client and delete the pnpm store in ONE layer.
@@ -61,7 +61,7 @@ COPY prisma ./prisma
 # written into a layer of its own.
 RUN pnpm fetch --prod \
  && pnpm install --prod --frozen-lockfile --offline \
- && pnpm exec prisma generate \
+ && pnpm exec prisma7 generate \
  && rm -rf \
     /root/.local/share/pnpm \
     /root/.npm \

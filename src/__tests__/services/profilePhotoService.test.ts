@@ -4,7 +4,6 @@ import {
   scheduleProfilePhotoSync,
   syncUserProfilePhoto,
 } from "#/services/profilePhotoService";
-import { prisma } from "#/config/db";
 import cron from "node-cron";
 import { getR2Storage } from "#/services/r2Storage";
 import got from "got";
@@ -25,12 +24,22 @@ jest.mock("grammy", () => {
   };
 });
 
-// Mock Prisma
-jest.mock("#/config/db", () => ({
-  prisma: {
-    user: {
-      findMany: jest.fn(),
-      update: jest.fn(),
+// Mock Prisma 8 client: User.orderBy(...).all() and User.where({ id }).updateFirst(data)
+const mockAll = jest.fn();
+const mockUpdateFirst = jest.fn();
+const mockWhere = jest.fn();
+jest.mock("#/prisma/db", () => ({
+  db: {
+    orm: {
+      public: {
+        User: {
+          orderBy: () => ({ all: () => mockAll() }),
+          where: (filter: unknown) => {
+            mockWhere(filter);
+            return { updateFirst: mockUpdateFirst };
+          },
+        },
+      },
     },
   },
 }));
@@ -83,13 +92,14 @@ describe("ProfilePhotoService", () => {
       (getR2Storage as jest.Mock).mockReturnValue({
         uploadImage: jest.fn().mockResolvedValue(r2Url),
       });
-      (prisma.user.update as jest.Mock).mockResolvedValue({});
+      mockUpdateFirst.mockResolvedValue({});
 
       await syncUserProfilePhoto(mockBot.api as any, user);
 
-      expect(prisma.user.update).toHaveBeenCalledWith({
-        where: { id: 7 },
-        data: { profilePhotoUrl: r2Url, profilePhotoFileId: "small_7" },
+      expect(mockWhere).toHaveBeenCalledWith({ id: 7 });
+      expect(mockUpdateFirst).toHaveBeenCalledWith({
+        profilePhotoUrl: r2Url,
+        profilePhotoFileId: "small_7",
       });
     });
 
@@ -98,7 +108,7 @@ describe("ProfilePhotoService", () => {
 
       await syncUserProfilePhoto(mockBot.api as any, user);
 
-      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(mockUpdateFirst).not.toHaveBeenCalled();
     });
   });
 
@@ -134,14 +144,14 @@ describe("ProfilePhotoService", () => {
       const mockImageBuffer = Buffer.from("fake-image-data");
       const mockR2Url = "https://test-bucket.example.com/profile-photos/1.jpg";
 
-      (prisma.user.findMany as jest.Mock).mockResolvedValue(mockUsers);
+      mockAll.mockResolvedValue(mockUsers);
       mockBot.api.getUserProfilePhotos.mockResolvedValue(mockPhotos as any);
       mockBot.api.getFile.mockResolvedValue(mockFile as any);
       (got as unknown as jest.Mock).mockResolvedValue({ body: mockImageBuffer });
       (getR2Storage as jest.Mock).mockReturnValue({
         uploadImage: jest.fn().mockResolvedValue(mockR2Url),
       });
-      (prisma.user.update as jest.Mock).mockResolvedValue({});
+      mockUpdateFirst.mockResolvedValue({});
 
       const result = await fetchAllUserProfilePhotos(mockBot);
 
@@ -165,12 +175,10 @@ describe("ProfilePhotoService", () => {
         "image/jpeg"
       );
 
-      expect(prisma.user.update).toHaveBeenCalledWith({
-        where: { id: 1 },
-        data: {
-          profilePhotoUrl: mockR2Url,
-          profilePhotoFileId: "small_123",
-        },
+      expect(mockWhere).toHaveBeenCalledWith({ id: 1 });
+      expect(mockUpdateFirst).toHaveBeenCalledWith({
+        profilePhotoUrl: mockR2Url,
+        profilePhotoFileId: "small_123",
       });
     });
 
@@ -191,20 +199,18 @@ describe("ProfilePhotoService", () => {
         photos: [],
       };
 
-      (prisma.user.findMany as jest.Mock).mockResolvedValue(mockUsers);
+      mockAll.mockResolvedValue(mockUsers);
       mockBot.api.getUserProfilePhotos.mockResolvedValue(mockPhotos as any);
-      (prisma.user.update as jest.Mock).mockResolvedValue({});
+      mockUpdateFirst.mockResolvedValue({});
 
       const result = await fetchAllUserProfilePhotos(mockBot);
 
       expect(result.success).toBe(1);
       expect(result.failed).toBe(0);
-      expect(prisma.user.update).toHaveBeenCalledWith({
-        where: { id: 2 },
-        data: {
-          profilePhotoUrl: null,
-          profilePhotoFileId: null,
-        },
+      expect(mockWhere).toHaveBeenCalledWith({ id: 2 });
+      expect(mockUpdateFirst).toHaveBeenCalledWith({
+        profilePhotoUrl: null,
+        profilePhotoFileId: null,
       });
     });
 
@@ -220,22 +226,20 @@ describe("ProfilePhotoService", () => {
         },
       ];
 
-      (prisma.user.findMany as jest.Mock).mockResolvedValue(mockUsers);
+      mockAll.mockResolvedValue(mockUsers);
       mockBot.api.getUserProfilePhotos.mockRejectedValue(
         new GrammyError("Forbidden: bot was blocked by the user")
       );
-      (prisma.user.update as jest.Mock).mockResolvedValue({});
+      mockUpdateFirst.mockResolvedValue({});
 
       const result = await fetchAllUserProfilePhotos(mockBot);
 
       expect(result.success).toBe(1); // Update still succeeds with null
       expect(result.failed).toBe(0);
-      expect(prisma.user.update).toHaveBeenCalledWith({
-        where: { id: 3 },
-        data: {
-          profilePhotoUrl: null,
-          profilePhotoFileId: null,
-        },
+      expect(mockWhere).toHaveBeenCalledWith({ id: 3 });
+      expect(mockUpdateFirst).toHaveBeenCalledWith({
+        profilePhotoUrl: null,
+        profilePhotoFileId: null,
       });
     });
 
@@ -258,9 +262,9 @@ describe("ProfilePhotoService", () => {
         photos: [[{ file_id: "small_123", width: 160, height: 160 }]],
       };
 
-      (prisma.user.findMany as jest.Mock).mockResolvedValue(mockUsers);
+      mockAll.mockResolvedValue(mockUsers);
       mockBot.api.getUserProfilePhotos.mockResolvedValue(mockPhotos as any);
-      (prisma.user.update as jest.Mock).mockResolvedValue({});
+      mockUpdateFirst.mockResolvedValue({});
 
       const result = await fetchAllUserProfilePhotos(mockBot);
 
@@ -272,12 +276,10 @@ describe("ProfilePhotoService", () => {
       expect(got).not.toHaveBeenCalled();
 
       // Should still update with existing values
-      expect(prisma.user.update).toHaveBeenCalledWith({
-        where: { id: 4 },
-        data: {
-          profilePhotoUrl: existingR2Url,
-          profilePhotoFileId: "small_123",
-        },
+      expect(mockWhere).toHaveBeenCalledWith({ id: 4 });
+      expect(mockUpdateFirst).toHaveBeenCalledWith({
+        profilePhotoUrl: existingR2Url,
+        profilePhotoFileId: "small_123",
       });
     });
 
@@ -320,7 +322,7 @@ describe("ProfilePhotoService", () => {
 
       const mockImageBuffer = Buffer.from("fake-image");
 
-      (prisma.user.findMany as jest.Mock).mockResolvedValue(mockUsers);
+      mockAll.mockResolvedValue(mockUsers);
 
       // User 1: success
       mockBot.api.getUserProfilePhotos
@@ -335,13 +337,18 @@ describe("ProfilePhotoService", () => {
       (getR2Storage as jest.Mock).mockReturnValue({
         uploadImage: jest.fn().mockResolvedValue(mockR2Url),
       });
-      (prisma.user.update as jest.Mock).mockResolvedValue({});
+      mockUpdateFirst.mockResolvedValue({});
 
       const result = await fetchAllUserProfilePhotos(mockBot);
 
       expect(result.success).toBe(3);
       expect(result.failed).toBe(0);
-      expect(prisma.user.update).toHaveBeenCalledTimes(3);
+      expect(mockUpdateFirst).toHaveBeenCalledTimes(3);
+      expect(mockWhere.mock.calls.map(([filter]) => filter)).toEqual([
+        { id: 1 },
+        { id: 2 },
+        { id: 3 },
+      ]);
     });
   });
 

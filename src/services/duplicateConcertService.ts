@@ -1,4 +1,5 @@
-import { prisma } from "#/config/db";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { db } from "#/prisma/db";
 
 // Containment matching ("Casa Capitão" vs "Casa Capitão, Lisboa") is only trusted
 // when the shorter name is long enough not to match unrelated venues by accident.
@@ -51,14 +52,15 @@ export const findPossibleDuplicate = async ({
   const startOfToday = new Date();
   startOfToday.setUTCHours(0, 0, 0, 0);
 
-  const candidates = await prisma.concert.findMany({
-    where: {
-      concertDate: { gte: startOfToday },
-      OR: [...(url ? [{ url: { not: null } }] : []), { concertDate }],
-    },
-    select: { id: true, artistName: true, venue: true, concertDate: true, url: true },
-    orderBy: { createdAt: "asc" },
-  });
+  const candidates = await db.orm.public.Concert.where((c) =>
+    and(
+      c.concertDate.gte(startOfToday),
+      url ? or(c.url.isNotNull(), c.concertDate.eq(concertDate)) : c.concertDate.eq(concertDate)
+    )
+  )
+    .select("id", "artistName", "venue", "concertDate", "url")
+    .orderBy((c) => c.createdAt.asc())
+    .all();
 
   const toResult = (
     c: (typeof candidates)[number],

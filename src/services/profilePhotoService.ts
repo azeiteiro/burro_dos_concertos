@@ -1,5 +1,5 @@
 import { Bot, Api, GrammyError } from "grammy";
-import { prisma } from "#/config/db";
+import { db } from "#/prisma/db";
 import { User } from "@prisma/client";
 import logger from "#/config/logger";
 import cron from "node-cron";
@@ -165,12 +165,9 @@ export async function syncUserProfilePhoto(api: Api, user: User): Promise<void> 
   const photoResult = await fetchUserProfilePhoto(api, user);
   if (photoResult === undefined) return;
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: {
-      profilePhotoUrl: photoResult.url,
-      profilePhotoFileId: photoResult.fileId,
-    },
+  await db.orm.public.User.where({ id: user.id }).updateFirst({
+    profilePhotoUrl: photoResult.url,
+    profilePhotoFileId: photoResult.fileId,
   });
 }
 
@@ -191,9 +188,7 @@ export async function fetchAllUserProfilePhotos(botOrApi: Bot | Api): Promise<Sy
 
   try {
     // Get all users from database
-    const users = await prisma.user.findMany({
-      orderBy: { id: "asc" },
-    });
+    const users = await db.orm.public.User.orderBy((u) => u.id.asc()).all();
 
     logger.info(`Found ${users.length} users to sync`);
 
@@ -205,12 +200,9 @@ export async function fetchAllUserProfilePhotos(botOrApi: Bot | Api): Promise<Sy
         // Only update if we have a definitive result
         // If undefined, it was a transient error, so we skip and keep the old URL
         if (photoResult !== undefined) {
-          await prisma.user.update({
-            where: { id: user.id },
-            data: {
-              profilePhotoUrl: photoResult.url,
-              profilePhotoFileId: photoResult.fileId,
-            },
+          await db.orm.public.User.where({ id: user.id }).updateFirst({
+            profilePhotoUrl: photoResult.url,
+            profilePhotoFileId: photoResult.fileId,
           });
           result.success++;
         } else {

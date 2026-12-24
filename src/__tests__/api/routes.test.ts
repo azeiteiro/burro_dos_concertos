@@ -5,20 +5,66 @@ import apiRoutes from "#/api/routes";
 import * as pollService from "#/services/pollService";
 import { ResponseType } from "@prisma/client";
 
+// Routes still read users through Prisma 7
 jest.mock("#/config/db", () => ({
   prisma: {
-    concert: {
-      findMany: jest.fn(),
-      findUnique: jest.fn(),
-    },
     user: {
       findUnique: jest.fn(),
     },
-    concertResponse: {
-      upsert: jest.fn(),
-    },
   },
 }));
+
+// concertService runs on the Prisma 8 client
+const mockConcertWhere = jest.fn();
+const mockConcertInclude = jest.fn();
+const mockConcertOrderBy = jest.fn();
+const mockConcertAll = jest.fn();
+const mockConcertFirst = jest.fn();
+const mockResponseUpsert = jest.fn();
+jest.mock("#/prisma/db", () => {
+  // Column proxy: records what the where/orderBy callbacks ask for
+  const columns: Record<string, unknown> = new Proxy(
+    {},
+    {
+      get: (_target, field) => ({
+        gte: (value: unknown) => ({ field, op: "gte", value }),
+        eq: (value: unknown) => ({ field, op: "eq", value }),
+        in: (value: unknown) => ({ field, op: "in", value }),
+        asc: () => ({ field, dir: "asc" }),
+        some: (predicate: (c: unknown) => unknown) => ({
+          field,
+          op: "some",
+          predicate: predicate(columns),
+        }),
+      }),
+    }
+  );
+  // include("responses", refine): refine either selects, or filters and then selects
+  const refinement = {
+    select: (...fields: string[]) => ({ select: fields }),
+    where: (filter: unknown) => ({
+      select: (...fields: string[]) => ({ where: filter, select: fields }),
+    }),
+  };
+  const concert = {
+    where: (filter: unknown) => {
+      mockConcertWhere(typeof filter === "function" ? filter(columns) : filter);
+      return concert;
+    },
+    include: (relation: string, refine: (r: typeof refinement) => unknown) => {
+      mockConcertInclude(relation, refine(refinement));
+      return concert;
+    },
+    orderBy: (order: (c: unknown) => unknown) => {
+      mockConcertOrderBy(order(columns));
+      return concert;
+    },
+    all: () => mockConcertAll(),
+    first: () => mockConcertFirst(),
+  };
+  const response = { upsert: (input: unknown) => mockResponseUpsert(input) };
+  return { db: { orm: { public: { Concert: concert, ConcertResponse: response } } } };
+});
 
 jest.mock("#/services/pollService", () => ({
   getPollResponses: jest.fn(),
@@ -57,7 +103,7 @@ describe("API Routes", () => {
         },
       ];
 
-      (prisma.concert.findMany as jest.Mock).mockResolvedValue(mockConcerts);
+      mockConcertAll.mockResolvedValue(mockConcerts);
 
       const response = await request(app).get("/api/concerts");
 
@@ -74,21 +120,15 @@ describe("API Routes", () => {
           userResponse: null,
         },
       });
-      expect(prisma.concert.findMany).toHaveBeenCalledWith({
-        include: {
-          responses: {
-            select: {
-              userId: true,
-              responseType: true,
-            },
-          },
-        },
-        orderBy: { concertDate: "asc" },
+      expect(mockConcertWhere).not.toHaveBeenCalled();
+      expect(mockConcertInclude).toHaveBeenCalledWith("responses", {
+        select: ["userId", "responseType"],
       });
+      expect(mockConcertOrderBy).toHaveBeenCalledWith({ field: "concertDate", dir: "asc" });
     });
 
     it("should handle database errors", async () => {
-      (prisma.concert.findMany as jest.Mock).mockRejectedValue(new Error("Database error"));
+      mockConcertAll.mockRejectedValue(new Error("Database error"));
 
       const response = await request(app).get("/api/concerts");
 
@@ -122,7 +162,7 @@ describe("API Routes", () => {
         },
       ];
 
-      (prisma.concert.findMany as jest.Mock).mockResolvedValue(mockConcerts);
+      mockConcertAll.mockResolvedValue(mockConcerts);
 
       const response = await request(app).get("/api/concerts/upcoming");
 
@@ -139,24 +179,19 @@ describe("API Routes", () => {
           userResponse: null,
         },
       });
-      expect(prisma.concert.findMany).toHaveBeenCalledWith({
-        where: {
-          concertDate: { gte: expect.any(Date) },
-        },
-        include: {
-          responses: {
-            select: {
-              userId: true,
-              responseType: true,
-            },
-          },
-        },
-        orderBy: { concertDate: "asc" },
+      expect(mockConcertWhere).toHaveBeenCalledWith({
+        field: "concertDate",
+        op: "gte",
+        value: expect.any(Date),
       });
+      expect(mockConcertInclude).toHaveBeenCalledWith("responses", {
+        select: ["userId", "responseType"],
+      });
+      expect(mockConcertOrderBy).toHaveBeenCalledWith({ field: "concertDate", dir: "asc" });
     });
 
     it("should handle database errors", async () => {
-      (prisma.concert.findMany as jest.Mock).mockRejectedValue(new Error("Database error"));
+      mockConcertAll.mockRejectedValue(new Error("Database error"));
 
       const response = await request(app).get("/api/concerts/upcoming");
 
@@ -167,7 +202,7 @@ describe("API Routes", () => {
 
   describe("GET /api/concerts/:id/responses", () => {
     it("should return poll responses for a concert", async () => {
-      (prisma.concert.findUnique as jest.Mock).mockResolvedValue({ id: 1 });
+      mockConcertFirst.mockResolvedValue({ id: 1 });
       (pollService.getPollResponses as jest.Mock).mockResolvedValue({
         going: [
           {
@@ -235,7 +270,7 @@ describe("API Routes", () => {
     });
 
     it("should return poll responses including not_going users", async () => {
-      (prisma.concert.findUnique as jest.Mock).mockResolvedValue({ id: 1 });
+      mockConcertFirst.mockResolvedValue({ id: 1 });
       (pollService.getPollResponses as jest.Mock).mockResolvedValue({
         going: [],
         interested: [],
@@ -279,7 +314,7 @@ describe("API Routes", () => {
     });
 
     it("should return 404 for non-existent concert", async () => {
-      (prisma.concert.findUnique as jest.Mock).mockResolvedValue(null);
+      mockConcertFirst.mockResolvedValue(null);
 
       const response = await request(app).get("/api/concerts/999/responses");
 
@@ -290,9 +325,9 @@ describe("API Routes", () => {
 
   describe("POST /api/concerts/:id/responses", () => {
     it("should save a poll response", async () => {
-      (prisma.concert.findUnique as jest.Mock).mockResolvedValue({ id: 1 });
+      mockConcertFirst.mockResolvedValue({ id: 1 });
       (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 10 });
-      (prisma.concertResponse.upsert as jest.Mock).mockResolvedValue({
+      mockResponseUpsert.mockResolvedValue({
         id: 1,
         concertId: 1,
         userId: 10,
@@ -348,7 +383,7 @@ describe("API Routes", () => {
     });
 
     it("should return 404 for non-existent concert", async () => {
-      (prisma.concert.findUnique as jest.Mock).mockResolvedValue(null);
+      mockConcertFirst.mockResolvedValue(null);
 
       const response = await request(app).post("/api/concerts/999/responses").send({
         userId: 10,
@@ -360,7 +395,7 @@ describe("API Routes", () => {
     });
 
     it("should return 404 for non-existent user", async () => {
-      (prisma.concert.findUnique as jest.Mock).mockResolvedValue({ id: 1 });
+      mockConcertFirst.mockResolvedValue({ id: 1 });
       (prisma.user.findUnique as jest.Mock).mockResolvedValue(null);
 
       const response = await request(app).post("/api/concerts/1/responses").send({
@@ -451,7 +486,7 @@ describe("API Routes", () => {
         },
       ];
 
-      (prisma.concert.findMany as jest.Mock).mockResolvedValue(mockConcerts);
+      mockConcertAll.mockResolvedValue(mockConcerts);
 
       const response = await request(app).get("/api/concerts?userId=10");
 
@@ -481,7 +516,7 @@ describe("API Routes", () => {
         },
       ];
 
-      (prisma.concert.findMany as jest.Mock).mockResolvedValue(mockConcerts);
+      mockConcertAll.mockResolvedValue(mockConcerts);
 
       const response = await request(app).get("/api/concerts/upcoming?userId=15");
 
@@ -492,7 +527,7 @@ describe("API Routes", () => {
 
   describe("GET /api/concerts/:id/responses error handling", () => {
     it("should handle database errors when fetching responses", async () => {
-      (prisma.concert.findUnique as jest.Mock).mockResolvedValue({ id: 1 });
+      mockConcertFirst.mockResolvedValue({ id: 1 });
       (pollService.getPollResponses as jest.Mock).mockRejectedValue(new Error("Database error"));
 
       const response = await request(app).get("/api/concerts/1/responses");
@@ -504,9 +539,9 @@ describe("API Routes", () => {
 
   describe("POST /api/concerts/:id/responses error handling", () => {
     it("should handle database errors when saving response", async () => {
-      (prisma.concert.findUnique as jest.Mock).mockResolvedValue({ id: 1 });
+      mockConcertFirst.mockResolvedValue({ id: 1 });
       (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 10 });
-      (prisma.concertResponse.upsert as jest.Mock).mockRejectedValue(new Error("Database error"));
+      mockResponseUpsert.mockRejectedValue(new Error("Database error"));
 
       const response = await request(app).post("/api/concerts/1/responses").send({
         userId: 10,
@@ -563,7 +598,7 @@ describe("API Routes", () => {
       ];
 
       (prisma.user.findUnique as jest.Mock).mockResolvedValue(mockUser);
-      (prisma.concert.findMany as jest.Mock).mockResolvedValue(mockConcerts);
+      mockConcertAll.mockResolvedValue(mockConcerts);
 
       const response = await request(app).get("/api/users/10/calendar.ics");
 
@@ -578,6 +613,27 @@ describe("API Routes", () => {
       expect(response.text).toContain("Venue B");
       expect(response.text).toContain("Great show");
       expect(response.text).toContain("END:VCALENDAR");
+
+      // Only this user's going/interested responses, for upcoming concerts
+      expect(mockConcertWhere).toHaveBeenCalledWith({
+        and: [
+          {
+            field: "responses",
+            op: "some",
+            predicate: {
+              and: [
+                { field: "userId", op: "eq", value: 10 },
+                { field: "responseType", op: "in", value: ["going", "interested"] },
+              ],
+            },
+          },
+          { field: "concertDate", op: "gte", value: expect.any(Date) },
+        ],
+      });
+      expect(mockConcertInclude).toHaveBeenCalledWith("responses", {
+        where: { userId: 10 },
+        select: ["responseType"],
+      });
     });
 
     it("should return 400 for invalid user ID", async () => {
@@ -614,7 +670,7 @@ describe("API Routes", () => {
       };
 
       (prisma.user.findUnique as jest.Mock).mockResolvedValue(mockUser);
-      (prisma.concert.findMany as jest.Mock).mockResolvedValue([]);
+      mockConcertAll.mockResolvedValue([]);
 
       const response = await request(app).get("/api/users/10/calendar.ics");
 
@@ -651,7 +707,7 @@ describe("API Routes", () => {
       ];
 
       (prisma.user.findUnique as jest.Mock).mockResolvedValue(mockUser);
-      (prisma.concert.findMany as jest.Mock).mockResolvedValue(mockConcerts);
+      mockConcertAll.mockResolvedValue(mockConcerts);
 
       const response = await request(app).get("/api/users/10/calendar.ics");
 
