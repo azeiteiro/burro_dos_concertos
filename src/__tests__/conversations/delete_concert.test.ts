@@ -1,16 +1,19 @@
 import { deleteConcertConversation } from "#/conversations/delete_concert";
-import { prisma } from "#/config/db";
 import { MockContext } from "#/__tests__/mocks/grammy";
 import { createMockConcert, createMockUser } from "#/__tests__/mocks/prismaMocks";
 import { Conversation } from "@grammyjs/conversations";
 import { Context } from "grammy";
 
-// ---- Mock Prisma ----
-jest.mock("#/config/db", () => ({
-  prisma: {
-    concert: { findMany: jest.fn(), delete: jest.fn() },
-  },
-}));
+// ---- Mock Prisma 8 ----
+// List: Concert.where(cb).orderBy([...]).all()   Delete: Concert.where({ id }).deleteFirst()
+const mockAll = jest.fn();
+const mockDeleteFirst = jest.fn();
+jest.mock("#/prisma/db", () => {
+  const list = { orderBy: () => list, all: () => mockAll() };
+  const where = (filter: unknown) =>
+    typeof filter === "function" ? list : { deleteFirst: () => mockDeleteFirst(filter) };
+  return { db: { orm: { public: { Concert: { where } } } } };
+});
 
 // ---- Mock Conversation ----
 const MockConversation = (
@@ -41,7 +44,7 @@ describe("deleteConcertConversation with permissions", () => {
   });
 
   it("only shows own concerts for a normal user", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue(concerts);
+    mockAll.mockResolvedValue(concerts);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "1" } } as any);
     conversation.waitForCallbackQuery.mockResolvedValueOnce({
@@ -61,11 +64,11 @@ describe("deleteConcertConversation with permissions", () => {
     expect(replyCall).not.toContain("The Killers");
 
     // Should successfully delete own concert
-    expect(prisma.concert.delete).toHaveBeenCalledWith({ where: { id: 1 } });
+    expect(mockDeleteFirst).toHaveBeenCalledWith({ id: 1 });
   });
 
   it("allows deleting own concert for a normal user", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue(concerts);
+    mockAll.mockResolvedValue(concerts);
 
     const answerCallbackQuery = jest.fn();
     conversation.wait.mockResolvedValueOnce({ message: { text: "1" } } as any);
@@ -79,12 +82,12 @@ describe("deleteConcertConversation with permissions", () => {
       userRole: "User",
     });
 
-    expect(prisma.concert.delete).toHaveBeenCalledWith({ where: { id: 1 } });
+    expect(mockDeleteFirst).toHaveBeenCalledWith({ id: 1 });
     expect(answerCallbackQuery).toHaveBeenCalled();
   });
 
   it("allows Admin to delete any concert", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue(concerts);
+    mockAll.mockResolvedValue(concerts);
 
     const answerCallbackQuery = jest.fn();
     conversation.wait.mockResolvedValueOnce({ message: { text: "2" } } as any);
@@ -98,12 +101,12 @@ describe("deleteConcertConversation with permissions", () => {
       userRole: "Admin",
     });
 
-    expect(prisma.concert.delete).toHaveBeenCalledWith({ where: { id: 2 } });
+    expect(mockDeleteFirst).toHaveBeenCalledWith({ id: 2 });
     expect(answerCallbackQuery).toHaveBeenCalled();
   });
 
   it("cancels deletion when pressing no", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue(concerts);
+    mockAll.mockResolvedValue(concerts);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "1" } } as any);
     conversation.waitForCallbackQuery.mockResolvedValueOnce({
@@ -116,12 +119,12 @@ describe("deleteConcertConversation with permissions", () => {
       userRole: "User",
     });
 
-    expect(prisma.concert.delete).not.toHaveBeenCalled();
+    expect(mockDeleteFirst).not.toHaveBeenCalled();
     expect(ctx.reply).toHaveBeenCalledWith("❌ Deletion cancelled.");
   });
 
   it("shows message when no concerts available to delete", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([]);
+    mockAll.mockResolvedValue([]);
 
     await deleteConcertConversation(conversation, ctx as unknown as Context, {
       dbUserId: dbUser.id,
@@ -133,7 +136,7 @@ describe("deleteConcertConversation with permissions", () => {
   });
 
   it("handles cancel button press during selection", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue(concerts);
+    mockAll.mockResolvedValue(concerts);
 
     conversation.wait.mockResolvedValueOnce({
       callbackQuery: { id: "123", data: "cancel_delete_select" },
@@ -145,11 +148,11 @@ describe("deleteConcertConversation with permissions", () => {
     });
 
     expect(ctx.reply).toHaveBeenCalledWith("❌ Deletion cancelled.");
-    expect(prisma.concert.delete).not.toHaveBeenCalled();
+    expect(mockDeleteFirst).not.toHaveBeenCalled();
   });
 
   it("handles invalid input (not a message)", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue(concerts);
+    mockAll.mockResolvedValue(concerts);
 
     conversation.wait.mockResolvedValueOnce({
       callbackQuery: { data: "some_other_action" },
@@ -163,11 +166,11 @@ describe("deleteConcertConversation with permissions", () => {
     expect(ctx.reply).toHaveBeenCalledWith(
       "❌ Invalid input. Please try again with /delete_concert."
     );
-    expect(prisma.concert.delete).not.toHaveBeenCalled();
+    expect(mockDeleteFirst).not.toHaveBeenCalled();
   });
 
   it("handles invalid number input", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue(concerts);
+    mockAll.mockResolvedValue(concerts);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "999" } } as any);
 
@@ -179,11 +182,11 @@ describe("deleteConcertConversation with permissions", () => {
     expect(ctx.reply).toHaveBeenCalledWith(
       "❌ Invalid number. Please try again with /delete_concert."
     );
-    expect(prisma.concert.delete).not.toHaveBeenCalled();
+    expect(mockDeleteFirst).not.toHaveBeenCalled();
   });
 
   it("handles non-numeric input", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue(concerts);
+    mockAll.mockResolvedValue(concerts);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "abc" } } as any);
 
@@ -195,6 +198,6 @@ describe("deleteConcertConversation with permissions", () => {
     expect(ctx.reply).toHaveBeenCalledWith(
       "❌ Invalid number. Please try again with /delete_concert."
     );
-    expect(prisma.concert.delete).not.toHaveBeenCalled();
+    expect(mockDeleteFirst).not.toHaveBeenCalled();
   });
 });

@@ -1,10 +1,8 @@
-import { prisma } from "#/config/db";
+import { db } from "#/prisma/db";
 import { BotContext } from "#/types/global";
 
 export const listUsersCommand = async (ctx: BotContext) => {
-  const users = await prisma.user.findMany({
-    orderBy: { id: "asc" },
-  });
+  const users = await db.orm.public.User.orderBy((u) => u.id.asc()).all();
 
   if (!users.length) {
     await ctx.reply("No users found.");

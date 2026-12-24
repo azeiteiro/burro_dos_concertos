@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { prisma } from "#/config/db";
+import { db } from "#/prisma/db";
 
 const router = Router();
 
@@ -8,17 +8,9 @@ router.get("/telegram/:telegramId", async (req, res) => {
   try {
     const telegramId = req.params.telegramId;
 
-    const user = await prisma.user.findUnique({
-      where: { telegramId: BigInt(telegramId) },
-      select: {
-        id: true,
-        telegramId: true,
-        username: true,
-        firstName: true,
-        lastName: true,
-        profilePhotoUrl: true,
-      },
-    });
+    const user = await db.orm.public.User.where({ telegramId: BigInt(telegramId) })
+      .select("id", "telegramId", "username", "firstName", "lastName", "profilePhotoUrl")
+      .first();
 
     if (!user) {
       return res.status(404).json({ error: "User not found" });

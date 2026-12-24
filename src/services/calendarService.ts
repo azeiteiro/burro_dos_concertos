@@ -1,4 +1,4 @@
-import { Concert, ResponseType, ConcertResponse } from "@prisma/client";
+import { type Concert, ResponseType, type ConcertResponse } from "#/prisma/types";
 import ical, { ICalCalendarMethod, ICalAlarmType } from "ical-generator";
 import pino from "pino";
 

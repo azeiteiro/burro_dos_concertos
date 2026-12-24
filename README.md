@@ -28,7 +28,7 @@ Telegram bot to manage concert listings for private groups.
 - Node.js 24 + TypeScript
 - [grammY](https://grammy.dev/) - Telegram Bot framework
 - Express.js - API server for Mini App
-- PostgreSQL + Prisma 7
+- PostgreSQL + Prisma 8
 - Jest (80%+ test coverage)
 
 **Mini App:**
@@ -80,8 +80,8 @@ API_PORT=3001  # Port for Express API server (default: 3001)
 ### 3. Setup database
 
 ```bash
-pnpm exec prisma migrate dev
-pnpm exec prisma generate
+pnpm exec prisma7 migrate dev   # apply/create migrations (Prisma 7 CLI, migrations only)
+pnpm contract:emit              # refresh src/prisma/contract.* after editing prisma/schema.prisma
 ```
 
 ### 4. Run the bot

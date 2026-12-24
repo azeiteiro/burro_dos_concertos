@@ -1,4 +1,3 @@
-import { prisma } from "#/config/db";
 import { Bot } from "grammy";
 import {
   formatConcertList,
@@ -8,13 +7,39 @@ import {
   notifyNewConcert,
 } from "#/notifications/helpers";
 import { Context } from "grammy";
-import { Concert } from "@prisma/client";
+import type { Concert } from "#/prisma/types";
 
 process.env.GROUP_ID = "123456789";
 
-jest.mock("#/config/db", () => ({
-  prisma: { concert: { findMany: jest.fn() } },
-}));
+// Mock Prisma 8 client: Concert.where(...).orderBy(...).all()
+const mockWhere = jest.fn();
+const mockOrderBy = jest.fn();
+const mockAll = jest.fn();
+jest.mock("#/prisma/db", () => {
+  // Column proxy: records what the where/orderBy callbacks ask for
+  const columns = new Proxy(
+    {},
+    {
+      get: (_target, field) => ({
+        gte: (value: unknown) => ({ field, op: "gte", value }),
+        lte: (value: unknown) => ({ field, op: "lte", value }),
+        asc: () => ({ field, dir: "asc" }),
+      }),
+    }
+  );
+  const chain = {
+    where: (filter: (c: unknown) => unknown) => {
+      mockWhere(filter(columns));
+      return chain;
+    },
+    orderBy: (order: (c: unknown) => unknown) => {
+      mockOrderBy(order(columns));
+      return chain;
+    },
+    all: () => mockAll(),
+  };
+  return { db: { orm: { public: { Concert: chain } } } };
+});
 
 describe("notifications helpers", () => {
   let bot: Bot;
@@ -59,51 +84,76 @@ describe("notifications helpers", () => {
   });
 
   it("sendTodayConcerts sends message when concerts exist", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([
+    mockAll.mockResolvedValue([
       { id: 1, artistName: "Muse", venue: "Lisbon", concertDate: new Date(), concertTime: null },
     ]);
 
     await sendTodayConcerts(bot);
 
     expect(bot.api.sendMessage).toHaveBeenCalled();
+    expect(mockOrderBy).toHaveBeenCalledWith({ field: "concertTime", dir: "asc" });
+    const {
+      and: [from, to],
+    } = mockWhere.mock.calls[0][0];
+    expect(from).toMatchObject({ field: "concertDate", op: "gte" });
+    expect(to).toMatchObject({ field: "concertDate", op: "lte" });
+    // The window is exactly today, local time
+    expect(from.value.toDateString()).toBe(new Date().toDateString());
+    expect(to.value.toDateString()).toBe(new Date().toDateString());
   });
 
   it("sendTodayConcerts does nothing if no concerts", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([]);
+    mockAll.mockResolvedValue([]);
     await sendTodayConcerts(bot);
     expect(bot.api.sendMessage).not.toHaveBeenCalled();
   });
 
   it("sendWeekConcerts sends message when concerts exist", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([
+    mockAll.mockResolvedValue([
       { id: 1, artistName: "Muse", venue: "Lisbon", concertDate: new Date(), concertTime: null },
     ]);
     await sendWeekConcerts(bot);
     expect(bot.api.sendMessage).toHaveBeenCalled();
+    expect(mockOrderBy).toHaveBeenCalledWith({ field: "concertDate", dir: "asc" });
+    const {
+      and: [from, to],
+    } = mockWhere.mock.calls[0][0];
+    // From the start of today to the end of the day 7 days ahead
+    const days = Math.round((to.value.getTime() - from.value.getTime()) / 86_400_000);
+    expect(days).toBe(8);
   });
 
   it("sendWeekConcerts does nothing if no concerts", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([]);
+    mockAll.mockResolvedValue([]);
     await sendWeekConcerts(bot);
     expect(bot.api.sendMessage).not.toHaveBeenCalled();
   });
 
   it("sendMonthConcerts sends message when concerts exist", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([
+    mockAll.mockResolvedValue([
       { id: 1, artistName: "Muse", venue: "Lisbon", concertDate: new Date(), concertTime: null },
     ]);
     await sendMonthConcerts(bot);
     expect(bot.api.sendMessage).toHaveBeenCalled();
+    expect(mockOrderBy).toHaveBeenCalledWith({ field: "concertDate", dir: "asc" });
+    const {
+      and: [from, to],
+    } = mockWhere.mock.calls[0][0];
+    // The whole current month
+    expect(from.value.getDate()).toBe(1);
+    expect(from.value.getMonth()).toBe(new Date().getMonth());
+    expect(to.value.getMonth()).toBe(new Date().getMonth());
+    expect(new Date(to.value.getTime() + 1).getDate()).toBe(1);
   });
 
   it("sendMonthConcerts does nothing if no concerts", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([]);
+    mockAll.mockResolvedValue([]);
     await sendMonthConcerts(bot);
     expect(bot.api.sendMessage).not.toHaveBeenCalled();
   });
 
   it("handles errors gracefully when sending daily notification fails", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([
+    mockAll.mockResolvedValue([
       { id: 1, artistName: "Muse", venue: "Lisbon", concertDate: new Date(), concertTime: null },
     ]);
     (bot.api.sendMessage as jest.Mock).mockRejectedValue(new Error("Telegram API error"));
@@ -116,7 +166,7 @@ describe("notifications helpers", () => {
     const originalGroupId = process.env.GROUP_ID;
     delete process.env.GROUP_ID;
 
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([
+    mockAll.mockResolvedValue([
       { id: 1, artistName: "Muse", venue: "Lisbon", concertDate: new Date(), concertTime: null },
     ]);
 

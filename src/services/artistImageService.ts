@@ -1,5 +1,5 @@
 import { SpotifyClient } from "./spotify/spotifyClient";
-import { prisma } from "#/config/db";
+import { db } from "#/prisma/db";
 import logger from "#/config/logger";
 import cron from "node-cron";
 
@@ -58,10 +58,9 @@ export async function updateConcertArtistImage(concertId: number): Promise<boole
     logger.debug({ concertId }, "Updating concert artist image");
 
     // Get concert from database
-    const concert = await prisma.concert.findUnique({
-      where: { id: concertId },
-      select: { id: true, artistName: true },
-    });
+    const concert = await db.orm.public.Concert.where({ id: concertId })
+      .select("id", "artistName")
+      .first();
 
     if (!concert) {
       logger.warn({ concertId }, "Concert not found");
@@ -72,12 +71,9 @@ export async function updateConcertArtistImage(concertId: number): Promise<boole
     const artistImage = await fetchArtistImage(concert.artistName);
 
     // Update concert with image data (or null if not found)
-    await prisma.concert.update({
-      where: { id: concertId },
-      data: {
-        artistImageUrl: artistImage?.imageUrl || null,
-        spotifyArtistId: artistImage?.spotifyArtistId || null,
-      },
+    await db.orm.public.Concert.where({ id: concertId }).updateFirst({
+      artistImageUrl: artistImage?.imageUrl || null,
+      spotifyArtistId: artistImage?.spotifyArtistId || null,
     });
 
     if (artistImage) {
@@ -119,20 +115,10 @@ export async function syncAllArtistImages(): Promise<{
 
   try {
     // Get all upcoming concerts (concertDate >= now)
-    const concerts = await prisma.concert.findMany({
-      where: {
-        concertDate: {
-          gte: new Date(),
-        },
-      },
-      select: {
-        id: true,
-        artistName: true,
-        artistImageUrl: true,
-        spotifyArtistId: true,
-      },
-      orderBy: { id: "asc" },
-    });
+    const concerts = await db.orm.public.Concert.where((c) => c.concertDate.gte(new Date()))
+      .select("id", "artistName", "artistImageUrl", "spotifyArtistId")
+      .orderBy((c) => c.id.asc())
+      .all();
 
     logger.info(`Found ${concerts.length} concerts to process`);
 
@@ -149,12 +135,9 @@ export async function syncAllArtistImages(): Promise<{
         // Fetch and update
         const artistImage = await fetchArtistImage(concert.artistName);
 
-        await prisma.concert.update({
-          where: { id: concert.id },
-          data: {
-            artistImageUrl: artistImage?.imageUrl || null,
-            spotifyArtistId: artistImage?.spotifyArtistId || null,
-          },
+        await db.orm.public.Concert.where({ id: concert.id }).updateFirst({
+          artistImageUrl: artistImage?.imageUrl || null,
+          spotifyArtistId: artistImage?.spotifyArtistId || null,
         });
 
         result.success++;

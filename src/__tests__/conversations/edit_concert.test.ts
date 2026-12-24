@@ -1,15 +1,21 @@
-import { prisma } from "#/config/db";
 import { editConcertConversation } from "#/conversations/edit_concert";
 import { ask } from "#/utils/helpers";
 import { logAction } from "#/utils/logger";
 
-jest.mock("#/config/db", () => ({
-  prisma: {
-    concert: {
-      findMany: jest.fn(),
-      update: jest.fn(),
-    },
-  },
+// List: Concert.where(cb).orderBy([...]).all()   Update: Concert.where({ id }).updateFirst(data)
+const mockAll = jest.fn();
+const mockUpdateFirst = jest.fn();
+jest.mock("#/prisma/db", () => {
+  const list = { orderBy: () => list, all: () => mockAll() };
+  const where = (filter: unknown) =>
+    typeof filter === "function"
+      ? list
+      : { updateFirst: (data: unknown) => mockUpdateFirst(filter, data) };
+  return { db: { orm: { public: { Concert: { where } } } } };
+});
+
+jest.mock("#/services/artistImageService", () => ({
+  updateConcertArtistImage: jest.fn().mockResolvedValue(true),
 }));
 
 jest.mock("#/utils/helpers", () => ({
@@ -43,7 +49,7 @@ describe("editConcertConversation", () => {
   });
 
   it("shows message when user has no concerts", async () => {
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([]);
+    mockAll.mockResolvedValue([]);
 
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "User" });
 
@@ -52,7 +58,7 @@ describe("editConcertConversation", () => {
 
   it("edits venue correctly as Admin", async () => {
     const concert = mockConcert();
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "1" } });
     conversation.waitForCallbackQuery.mockResolvedValueOnce({
@@ -62,10 +68,7 @@ describe("editConcertConversation", () => {
 
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "Admin" });
 
-    expect(prisma.concert.update).toHaveBeenCalledWith({
-      where: { id: concert.id },
-      data: { venue: "New Venue" },
-    });
+    expect(mockUpdateFirst).toHaveBeenCalledWith({ id: concert.id }, { venue: "New Venue" });
     expect(ctx.reply).toHaveBeenCalledWith("✅ Venue updated successfully!");
     expect(logAction).toHaveBeenCalledWith(
       123,
@@ -75,7 +78,7 @@ describe("editConcertConversation", () => {
 
   it("edits date correctly", async () => {
     const concert = mockConcert();
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "1" } });
     conversation.waitForCallbackQuery.mockResolvedValueOnce({
@@ -86,16 +89,13 @@ describe("editConcertConversation", () => {
 
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "User" });
 
-    expect(prisma.concert.update).toHaveBeenCalledWith({
-      where: { id: concert.id },
-      data: { concertDate: newDate },
-    });
+    expect(mockUpdateFirst).toHaveBeenCalledWith({ id: concert.id }, { concertDate: newDate });
     expect(ctx.reply).toHaveBeenCalledWith("✅ Date updated successfully!");
   });
 
   it("edits time correctly", async () => {
     const concert = mockConcert();
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "1" } });
     conversation.waitForCallbackQuery.mockResolvedValueOnce({
@@ -105,16 +105,16 @@ describe("editConcertConversation", () => {
 
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "User" });
 
-    expect(prisma.concert.update).toHaveBeenCalledWith({
-      where: { id: concert.id },
-      data: { concertTime: new Date("1970-01-01T21:30") },
-    });
+    expect(mockUpdateFirst).toHaveBeenCalledWith(
+      { id: concert.id },
+      { concertTime: new Date("1970-01-01T21:30") }
+    );
     expect(ctx.reply).toHaveBeenCalledWith("✅ Time updated successfully!");
   });
 
   it("skips optional fields when user chooses skip", async () => {
     const concert = mockConcert();
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "1" } });
     conversation.waitForCallbackQuery.mockResolvedValueOnce({
@@ -124,31 +124,31 @@ describe("editConcertConversation", () => {
 
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "User" });
 
-    expect(prisma.concert.update).not.toHaveBeenCalled();
+    expect(mockUpdateFirst).not.toHaveBeenCalled();
     expect(ctx.reply).toHaveBeenCalledWith("⏭️ Skipped editing this field.");
   });
 
   it("prevents User from editing someone else's concert", async () => {
     const concert = { ...mockConcert(), userId: 999 }; // different owner
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "User" });
 
     // User can't see other users' concerts in the list
-    expect(prisma.concert.update).not.toHaveBeenCalled();
+    expect(mockUpdateFirst).not.toHaveBeenCalled();
     expect(ctx.reply).toHaveBeenCalledWith("🎵 No upcoming concerts you are allowed to edit.");
   });
 
   it("handles DB update error gracefully", async () => {
     const concert = mockConcert();
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "1" } });
     conversation.waitForCallbackQuery.mockResolvedValueOnce({
       update: { callback_query: { data: "artist" } },
     });
     (ask as jest.Mock).mockResolvedValueOnce("Fail Artist");
-    (prisma.concert.update as jest.Mock).mockRejectedValueOnce(new Error("DB fail"));
+    mockUpdateFirst.mockRejectedValueOnce(new Error("DB fail"));
 
     await expect(
       editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "Admin" })
@@ -157,7 +157,7 @@ describe("editConcertConversation", () => {
 
   it("handles cancel button press during selection", async () => {
     const concert = mockConcert();
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     conversation.wait.mockResolvedValueOnce({
       callbackQuery: { id: "123", data: "cancel_edit" },
@@ -166,12 +166,12 @@ describe("editConcertConversation", () => {
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "User" });
 
     expect(ctx.reply).toHaveBeenCalledWith("🚫 Edit canceled.");
-    expect(prisma.concert.update).not.toHaveBeenCalled();
+    expect(mockUpdateFirst).not.toHaveBeenCalled();
   });
 
   it("handles invalid input (not a message)", async () => {
     const concert = mockConcert();
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     conversation.wait.mockResolvedValueOnce({
       callbackQuery: { data: "some_other_action" },
@@ -180,36 +180,36 @@ describe("editConcertConversation", () => {
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "User" });
 
     expect(ctx.reply).toHaveBeenCalledWith("❌ Invalid input. Edit canceled.");
-    expect(prisma.concert.update).not.toHaveBeenCalled();
+    expect(mockUpdateFirst).not.toHaveBeenCalled();
   });
 
   it("handles invalid number input", async () => {
     const concert = mockConcert();
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "999" } });
 
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "User" });
 
     expect(ctx.reply).toHaveBeenCalledWith("❌ Invalid number. Edit canceled.");
-    expect(prisma.concert.update).not.toHaveBeenCalled();
+    expect(mockUpdateFirst).not.toHaveBeenCalled();
   });
 
   it("handles non-numeric input", async () => {
     const concert = mockConcert();
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "abc" } });
 
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "User" });
 
     expect(ctx.reply).toHaveBeenCalledWith("❌ Invalid number. Edit canceled.");
-    expect(prisma.concert.update).not.toHaveBeenCalled();
+    expect(mockUpdateFirst).not.toHaveBeenCalled();
   });
 
   it("handles cancel during field selection", async () => {
     const concert = mockConcert();
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "1" } });
     conversation.waitForCallbackQuery.mockResolvedValueOnce({
@@ -219,12 +219,12 @@ describe("editConcertConversation", () => {
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "User" });
 
     expect(ctx.reply).toHaveBeenCalledWith("🚫 Edit canceled.");
-    expect(prisma.concert.update).not.toHaveBeenCalled();
+    expect(mockUpdateFirst).not.toHaveBeenCalled();
   });
 
   it("edits artist correctly", async () => {
     const concert = mockConcert();
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "1" } });
     conversation.waitForCallbackQuery.mockResolvedValueOnce({
@@ -234,16 +234,13 @@ describe("editConcertConversation", () => {
 
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "User" });
 
-    expect(prisma.concert.update).toHaveBeenCalledWith({
-      where: { id: concert.id },
-      data: { artistName: "New Artist" },
-    });
+    expect(mockUpdateFirst).toHaveBeenCalledWith({ id: concert.id }, { artistName: "New Artist" });
     expect(ctx.reply).toHaveBeenCalledWith("✅ Artist updated successfully!");
   });
 
   it("edits url correctly", async () => {
     const concert = mockConcert();
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "1" } });
     conversation.waitForCallbackQuery.mockResolvedValueOnce({
@@ -253,16 +250,13 @@ describe("editConcertConversation", () => {
 
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "User" });
 
-    expect(prisma.concert.update).toHaveBeenCalledWith({
-      where: { id: concert.id },
-      data: { url: "https://newurl.com" },
-    });
+    expect(mockUpdateFirst).toHaveBeenCalledWith({ id: concert.id }, { url: "https://newurl.com" });
     expect(ctx.reply).toHaveBeenCalledWith("✅ Url updated successfully!");
   });
 
   it("edits notes correctly", async () => {
     const concert = mockConcert();
-    (prisma.concert.findMany as jest.Mock).mockResolvedValue([concert]);
+    mockAll.mockResolvedValue([concert]);
 
     conversation.wait.mockResolvedValueOnce({ message: { text: "1" } });
     conversation.waitForCallbackQuery.mockResolvedValueOnce({
@@ -272,10 +266,7 @@ describe("editConcertConversation", () => {
 
     await editConcertConversation(conversation, ctx, { dbUserId: 123, userRole: "User" });
 
-    expect(prisma.concert.update).toHaveBeenCalledWith({
-      where: { id: concert.id },
-      data: { notes: "New notes" },
-    });
+    expect(mockUpdateFirst).toHaveBeenCalledWith({ id: concert.id }, { notes: "New notes" });
     expect(ctx.reply).toHaveBeenCalledWith("✅ Notes updated successfully!");
   });
 });

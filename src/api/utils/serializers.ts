@@ -1,4 +1,4 @@
-import { Concert, ResponseType, ConcertResponse } from "@prisma/client";
+import { type Concert, ResponseType, type ConcertResponse } from "#/prisma/types";
 import { Response } from "express";
 import { formatInTimeZone } from "date-fns-tz";
 

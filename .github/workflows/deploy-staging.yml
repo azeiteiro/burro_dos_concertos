@@ -28,11 +28,6 @@ jobs:
           pnpm store prune
           pnpm install --frozen-lockfile
 
-      - name: Generate Prisma Client
-        run: pnpm exec prisma generate
-        env:
-          DATABASE_URL: postgresql://test:test@localhost:5432/test
-
       - name: Run tests (Backend)
         run: pnpm test:ci
         env:

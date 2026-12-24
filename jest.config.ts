@@ -31,6 +31,9 @@ const config: Config = {
     },
   },
   moduleNameMapper: {
+    // Prisma 8 is ESM-only, which Jest can't load; must precede the generic "#/" mapping.
+    "^#/prisma/db$": "<rootDir>/src/__tests__/mocks/prisma8-db.ts",
+    "^@prisma/orm-postgres/orm-client$": "<rootDir>/src/__tests__/mocks/orm-postgres-orm-client.ts",
     "^#/(.*)$": "<rootDir>/src/$1",
     "^node-cron$": "<rootDir>/src/__tests__/mocks/node-cron.ts",
     "^puppeteer-core$": "<rootDir>/src/__tests__/mocks/puppeteer-core.ts",

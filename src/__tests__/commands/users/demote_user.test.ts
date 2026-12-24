@@ -1,13 +1,21 @@
-import { prisma } from "#/config/db";
 import { logAction } from "#/utils/logger";
 import { roles } from "#/utils/constants";
 import { demoteUserCommand } from "#/commands/users/demote_user";
 
-jest.mock("#/config/db", () => ({
-  prisma: {
-    user: {
-      findUnique: jest.fn(),
-      update: jest.fn(),
+// Prisma 8: User.where({ ... }).first() / .updateFirst(data)
+const mockFirst = jest.fn();
+const mockUpdateFirst = jest.fn();
+jest.mock("#/prisma/db", () => ({
+  db: {
+    orm: {
+      public: {
+        User: {
+          where: (filter: unknown) => ({
+            first: () => mockFirst(filter),
+            updateFirst: (data: unknown) => mockUpdateFirst(filter, data),
+          }),
+        },
+      },
     },
   },
 }));
@@ -34,14 +42,14 @@ describe("demoteUserCommand", () => {
   });
 
   it("should reply if user is not found", async () => {
-    (prisma.user.findUnique as jest.Mock).mockResolvedValue(null);
+    mockFirst.mockResolvedValue(null);
     const ctx = createCtx("/demote 123");
     await demoteUserCommand(ctx as any);
     expect(ctx.reply).toHaveBeenCalledWith("❌ User not found.");
   });
 
   it("should reply if user already has the lowest role", async () => {
-    (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+    mockFirst.mockResolvedValue({
       id: 123,
       username: "testUser",
       role: roles[0], // "User"
@@ -54,7 +62,7 @@ describe("demoteUserCommand", () => {
   });
 
   it("should prevent self-demotion", async () => {
-    (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+    mockFirst.mockResolvedValue({
       id: 456,
       username: "adminUser",
       telegramId: BigInt(999), // same as ctx.from.id
@@ -65,27 +73,24 @@ describe("demoteUserCommand", () => {
     await demoteUserCommand(ctx as any);
 
     expect(ctx.reply).toHaveBeenCalledWith("❌ You cannot demote yourself.");
-    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(mockUpdateFirst).not.toHaveBeenCalled();
   });
 
   it("should demote user and log action", async () => {
-    (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+    mockFirst.mockResolvedValue({
       id: 123,
       username: "testUser",
       role: roles[2], // e.g. Moderator
     });
 
-    (prisma.user.update as jest.Mock).mockResolvedValue({});
+    mockUpdateFirst.mockResolvedValue({});
 
     const ctx = createCtx("/demote 123");
     await demoteUserCommand(ctx as any);
 
     const newRole = roles[1]; // one below Moderator (Admin if roles = [User, Admin, Moderator, SuperAdmin])
 
-    expect(prisma.user.update).toHaveBeenCalledWith({
-      where: { id: 123 },
-      data: { role: newRole },
-    });
+    expect(mockUpdateFirst).toHaveBeenCalledWith({ id: 123 }, { role: newRole });
 
     expect(logAction).toHaveBeenCalledWith(
       999, // the admin Telegram ID
@@ -98,14 +103,14 @@ describe("demoteUserCommand", () => {
   });
 
   it("should demote user without username and use ID", async () => {
-    (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+    mockFirst.mockResolvedValue({
       id: 123,
       username: null,
       telegramId: BigInt(456), // different from actor
       role: roles[2],
     });
 
-    (prisma.user.update as jest.Mock).mockResolvedValue({});
+    mockUpdateFirst.mockResolvedValue({});
 
     const ctx = createCtx("/demote 123");
     await demoteUserCommand(ctx as any);

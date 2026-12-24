@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { prisma } from "#/config/db";
-import { ResponseType } from "@prisma/client";
+import { db } from "#/prisma/db";
+import { ResponseType } from "#/prisma/types";
 import { getPollResponses } from "#/services/pollService";
 import {
   getAllConcerts,
@@ -148,9 +148,7 @@ router.post("/:id/responses", async (req, res) => {
     }
 
     // Check if user exists
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-    });
+    const user = await db.orm.public.User.where({ id: userId }).first();
 
     if (!user) {
       return res.status(404).json({ error: "User not found" });

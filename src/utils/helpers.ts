@@ -1,8 +1,8 @@
 import { InlineKeyboard } from "grammy";
 import { Conversation } from "@grammyjs/conversations";
 import { Context } from "grammy";
-import { Concert } from "@prisma/client";
-import { prisma } from "../config/db";
+import type { Concert } from "#/prisma/types";
+import { db } from "#/prisma/db";
 
 interface AskOptions {
   optional?: boolean;
@@ -113,7 +113,5 @@ export const canEditConcert = (concert: Concert, userId: number, role: string) =
 };
 
 export const getUserByTelegramId = (userId: number) => {
-  return prisma.user.findUnique({
-    where: { telegramId: userId },
-  });
+  return db.orm.public.User.where({ telegramId: BigInt(userId) }).first();
 };

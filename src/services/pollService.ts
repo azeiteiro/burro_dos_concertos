@@ -1,5 +1,5 @@
-import { prisma } from "#/config/db";
-import { ResponseType } from "@prisma/client";
+import { db } from "#/prisma/db";
+import { ResponseType } from "#/prisma/types";
 import pino from "pino";
 
 const logger = pino({ name: "pollService" });
@@ -14,12 +14,9 @@ export const linkPollToConcert = async (
   messageId: number
 ): Promise<void> => {
   try {
-    await prisma.concert.update({
-      where: { id: concertId },
-      data: {
-        pollId,
-        pollMessageId: BigInt(messageId),
-      },
+    await db.orm.public.Concert.where({ id: concertId }).updateFirst({
+      pollId,
+      pollMessageId: BigInt(messageId),
     });
     logger.info({ concertId, pollId, messageId }, "Poll linked to concert successfully");
   } catch (error) {
@@ -39,9 +36,7 @@ export const savePollResponse = async (
 ): Promise<void> => {
   try {
     // Look up the concert by poll ID
-    const concert = await prisma.concert.findUnique({
-      where: { pollId },
-    });
+    const concert = await db.orm.public.Concert.where({ pollId }).select("id").first();
 
     if (!concert) {
       logger.warn({ pollId }, "Concert not found for poll ID");
@@ -63,22 +58,17 @@ export const savePollResponse = async (
     }
 
     // Upsert the response (update if exists, create if not)
-    await prisma.concertResponse.upsert({
-      where: {
-        concertId_userId: {
-          concertId: concert.id,
-          userId,
-        },
-      },
-      update: {
-        responseType,
-        updatedAt: new Date(),
-      },
+    await db.orm.public.ConcertResponse.upsert({
       create: {
         concertId: concert.id,
         userId,
         responseType,
       },
+      update: {
+        responseType,
+        updatedAt: new Date(),
+      },
+      conflictOn: ["concertId", "userId"],
     });
 
     logger.info(
@@ -97,20 +87,14 @@ export const savePollResponse = async (
  */
 export const getPollResponses = async (concertId: number) => {
   try {
-    const responses = await prisma.concertResponse.findMany({
-      where: { concertId },
-      include: {
-        user: {
-          select: {
-            telegramId: true,
-            username: true,
-            firstName: true,
-            lastName: true,
-            profilePhotoUrl: true,
-          },
-        },
-      },
-    });
+    const rows = await db.orm.public.ConcertResponse.where({ concertId })
+      .include("user", (user) =>
+        user.select("telegramId", "username", "firstName", "lastName", "profilePhotoUrl")
+      )
+      .all();
+
+    // v8 types to-one includes as nullable; userId is a required FK, so the user is always there
+    const responses = rows.flatMap((r) => (r.user ? [{ ...r, user: r.user }] : []));
 
     // Group responses by type
     const grouped = {

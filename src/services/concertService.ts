@@ -1,5 +1,6 @@
-import { prisma } from "#/config/db";
-import { ResponseType } from "@prisma/client";
+import { and } from "@prisma/orm-postgres/orm-client";
+import { db } from "#/prisma/db";
+import { ResponseType } from "#/prisma/types";
 import { startOfDay } from "date-fns";
 import pino from "pino";
 
@@ -10,17 +11,11 @@ const logger = pino({ name: "concertService" });
  */
 export const getAllConcerts = async () => {
   try {
-    const concerts = await prisma.concert.findMany({
-      include: {
-        responses: {
-          select: {
-            userId: true,
-            responseType: true,
-          },
-        },
-      },
-      orderBy: { concertDate: "asc" },
-    });
+    const concerts = await db.orm.public.Concert.include("responses", (responses) =>
+      responses.select("userId", "responseType")
+    )
+      .orderBy((c) => c.concertDate.asc())
+      .all();
 
     logger.info({ count: concerts.length }, "Retrieved all concerts");
     return concerts;
@@ -37,20 +32,10 @@ export const getUpcomingConcerts = async () => {
   try {
     const today = startOfDay(new Date());
 
-    const concerts = await prisma.concert.findMany({
-      where: {
-        concertDate: { gte: today },
-      },
-      include: {
-        responses: {
-          select: {
-            userId: true,
-            responseType: true,
-          },
-        },
-      },
-      orderBy: { concertDate: "asc" },
-    });
+    const concerts = await db.orm.public.Concert.where((c) => c.concertDate.gte(today))
+      .include("responses", (responses) => responses.select("userId", "responseType"))
+      .orderBy((c) => c.concertDate.asc())
+      .all();
 
     logger.info({ count: concerts.length }, "Retrieved upcoming concerts");
     return concerts;
@@ -65,9 +50,7 @@ export const getUpcomingConcerts = async () => {
  */
 export const getConcertById = async (concertId: number) => {
   try {
-    const concert = await prisma.concert.findUnique({
-      where: { id: concertId },
-    });
+    const concert = await db.orm.public.Concert.where({ id: concertId }).first();
 
     if (concert) {
       logger.info({ concertId }, "Retrieved concert");
@@ -91,22 +74,17 @@ export const upsertConcertResponse = async (
   responseType: ResponseType
 ) => {
   try {
-    const response = await prisma.concertResponse.upsert({
-      where: {
-        concertId_userId: {
-          concertId,
-          userId,
-        },
-      },
-      update: {
-        responseType,
-        updatedAt: new Date(),
-      },
+    const response = await db.orm.public.ConcertResponse.upsert({
       create: {
         concertId,
         userId,
         responseType,
       },
+      update: {
+        responseType,
+        updatedAt: new Date(),
+      },
+      conflictOn: ["concertId", "userId"],
     });
 
     logger.info({ concertId, userId, responseType }, "Concert response saved successfully");
@@ -122,28 +100,17 @@ export const upsertConcertResponse = async (
  */
 export const getUserConcertsForCalendar = async (userId: number) => {
   try {
-    const concerts = await prisma.concert.findMany({
-      where: {
-        responses: {
-          some: {
-            userId,
-            responseType: {
-              in: [ResponseType.going, ResponseType.interested],
-            },
-          },
-        },
-        concertDate: {
-          gte: startOfDay(new Date()), // Only upcoming concerts
-        },
-      },
-      include: {
-        responses: {
-          where: { userId },
-          select: { responseType: true },
-        },
-      },
-      orderBy: { concertDate: "asc" },
-    });
+    const concerts = await db.orm.public.Concert.where((c) =>
+      and(
+        c.responses.some((r) =>
+          and(r.userId.eq(userId), r.responseType.in([ResponseType.going, ResponseType.interested]))
+        ),
+        c.concertDate.gte(startOfDay(new Date())) // Only upcoming concerts
+      )
+    )
+      .include("responses", (responses) => responses.where({ userId }).select("responseType"))
+      .orderBy((c) => c.concertDate.asc())
+      .all();
 
     logger.info({ userId, count: concerts.length }, "Retrieved user concerts for calendar");
     return concerts;

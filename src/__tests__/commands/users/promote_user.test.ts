@@ -1,13 +1,21 @@
-import { prisma } from "#/config/db";
 import { logAction } from "#/utils/logger";
 import { roles } from "#/utils/constants";
 import { promoteUserCommand } from "#/commands/users/promote_user";
 
-jest.mock("#/config/db", () => ({
-  prisma: {
-    user: {
-      findUnique: jest.fn(),
-      update: jest.fn(),
+// Prisma 8: User.where({ ... }).first() / .updateFirst(data)
+const mockFirst = jest.fn();
+const mockUpdateFirst = jest.fn();
+jest.mock("#/prisma/db", () => ({
+  db: {
+    orm: {
+      public: {
+        User: {
+          where: (filter: unknown) => ({
+            first: () => mockFirst(filter),
+            updateFirst: (data: unknown) => mockUpdateFirst(filter, data),
+          }),
+        },
+      },
     },
   },
 }));
@@ -34,14 +42,14 @@ describe("promoteUserCommand", () => {
   });
 
   it("should reply if user is not found", async () => {
-    (prisma.user.findUnique as jest.Mock).mockResolvedValue(null);
+    mockFirst.mockResolvedValue(null);
     const ctx = createCtx("/promote 123");
     await promoteUserCommand(ctx as any);
     expect(ctx.reply).toHaveBeenCalledWith("❌ User not found.");
   });
 
   it("should reply if user already has highest role", async () => {
-    (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+    mockFirst.mockResolvedValue({
       id: 123,
       username: "testUser",
       role: roles[roles.length - 1],
@@ -53,23 +61,20 @@ describe("promoteUserCommand", () => {
   });
 
   it("should promote user and log action", async () => {
-    (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+    mockFirst.mockResolvedValue({
       id: 123,
       username: "testUser",
       role: "User",
     });
 
-    (prisma.user.update as jest.Mock).mockResolvedValue({});
+    mockUpdateFirst.mockResolvedValue({});
 
     const ctx = createCtx("/promote 123");
     await promoteUserCommand(ctx as any);
 
     const newRole = roles[roles.indexOf("User") + 1];
 
-    expect(prisma.user.update).toHaveBeenCalledWith({
-      where: { id: 123 },
-      data: { role: newRole },
-    });
+    expect(mockUpdateFirst).toHaveBeenCalledWith({ id: 123 }, { role: newRole });
 
     expect(logAction).toHaveBeenCalledWith(
       999, // the admin who executed the command
@@ -82,13 +87,13 @@ describe("promoteUserCommand", () => {
   });
 
   it("should promote user without username and use ID", async () => {
-    (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+    mockFirst.mockResolvedValue({
       id: 123,
       username: null,
       role: "User",
     });
 
-    (prisma.user.update as jest.Mock).mockResolvedValue({});
+    mockUpdateFirst.mockResolvedValue({});
 
     const ctx = createCtx("/promote 123");
     await promoteUserCommand(ctx as any);

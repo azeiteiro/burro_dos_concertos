@@ -1,6 +1,6 @@
 // commands/list_concerts.ts
 import { CommandContext, Context } from "grammy";
-import { prisma } from "#/config/db";
+import { db } from "#/prisma/db";
 import { format } from "date-fns";
 import { logAction } from "#/utils/logger";
 
@@ -19,11 +19,10 @@ export const listConcertsCommand = async (ctx: CommandContext<Context>) => {
   try {
     const now = new Date();
 
-    const concerts = await prisma.concert.findMany({
-      where: { concertDate: { gte: now } },
-      include: { user: true },
-      orderBy: [{ concertDate: "asc" }, { concertTime: "asc" }],
-    });
+    const concerts = await db.orm.public.Concert.where((c) => c.concertDate.gte(now))
+      .include("user")
+      .orderBy([(c) => c.concertDate.asc(), (c) => c.concertTime.asc()])
+      .all();
 
     if (concerts.length === 0) {
       await ctx.reply("🎶 No upcoming concerts found. Add one with /add_concert!");

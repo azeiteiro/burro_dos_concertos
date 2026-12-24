@@ -1,7 +1,7 @@
 import { Conversation } from "@grammyjs/conversations";
 import { Context, InlineKeyboard } from "grammy";
-import { prisma } from "#/config/db";
-import { Concert } from "@prisma/client";
+import { db } from "#/prisma/db";
+import type { Concert } from "#/prisma/types";
 import { ask, canEditConcert } from "#/utils/helpers";
 import { validateConcertInput } from "#/utils/validators";
 import { logAction } from "#/utils/logger";
@@ -13,12 +13,11 @@ export const editConcertConversation = async (
   { dbUserId, userRole }: { dbUserId: number; userRole: string }
 ) => {
   // Step 1: Fetch upcoming concerts only
-  const concerts: Concert[] = await prisma.concert.findMany({
-    where: {
-      concertDate: { gte: new Date() },
-    },
-    orderBy: [{ concertDate: "asc" }, { concertTime: "asc" }],
-  });
+  const concerts: Concert[] = await db.orm.public.Concert.where((c) =>
+    c.concertDate.gte(new Date())
+  )
+    .orderBy([(c) => c.concertDate.asc(), (c) => c.concertTime.asc()])
+    .all();
 
   // Step 2: Filter by permissions
   const editableConcerts = concerts.filter((c) => canEditConcert(c, dbUserId, userRole));
@@ -195,20 +194,14 @@ export const editConcertConversation = async (
       break;
   }
 
-  await prisma.concert.update({
-    where: { id: concert.id },
-    data: updateData,
-  });
+  await db.orm.public.Concert.where({ id: concert.id }).updateFirst(updateData);
 
   // Re-fetch artist image if artist name changed (always re-fetch on edit)
   try {
     // Clear existing image data first
-    await prisma.concert.update({
-      where: { id: concert.id },
-      data: {
-        artistImageUrl: null,
-        spotifyArtistId: null,
-      },
+    await db.orm.public.Concert.where({ id: concert.id }).updateFirst({
+      artistImageUrl: null,
+      spotifyArtistId: null,
     });
 
     // Fetch new image

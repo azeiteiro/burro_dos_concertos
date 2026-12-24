@@ -1,5 +1,5 @@
 import { Context } from "grammy";
-import { prisma } from "../config/db";
+import { db } from "#/prisma/db";
 import logger from "#/config/logger";
 import { syncUserProfilePhoto } from "#/services/profilePhotoService";
 
@@ -9,21 +9,17 @@ export const startCommand = async (ctx: Context) => {
   const lastName = ctx.from?.last_name || null;
   const username = ctx.from?.username || null;
 
-  const existingUser = await prisma.user.findUnique({
-    where: { telegramId },
-  });
+  const existingUser = await db.orm.public.User.where({ telegramId: BigInt(telegramId!) }).first();
 
   if (existingUser) {
     return ctx.reply("You are already registered!");
   }
 
-  const user = await prisma.user.create({
-    data: {
-      telegramId: telegramId!,
-      username,
-      firstName,
-      lastName,
-    },
+  const user = await db.orm.public.User.create({
+    telegramId: BigInt(telegramId!),
+    username,
+    firstName,
+    lastName,
   });
 
   await ctx.reply(`Welcome, ${firstName}! You have been registered successfully.`);

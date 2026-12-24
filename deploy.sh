@@ -16,13 +16,9 @@ git reset --hard origin/master
 echo "📦 Installing dependencies..."
 pnpm install --frozen-lockfile
 
-# Generate Prisma client
-echo "🔧 Generating Prisma client..."
-pnpm exec prisma generate
-
-# Run database migrations
+# Run database migrations (the Prisma 7 CLI is kept for migrations only; the app uses Prisma 8)
 echo "🗄️  Running database migrations..."
-pnpm exec prisma migrate deploy
+pnpm exec prisma7 migrate deploy
 
 # Build the project
 echo "🔨 Building project..."

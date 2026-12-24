@@ -1,4 +1,4 @@
-import { prisma } from "#/config/db";
+import { db } from "#/prisma/db";
 import { BotContext } from "#/types/global";
 
 export const userInfoCommand = async (ctx: BotContext) => {
@@ -10,7 +10,7 @@ export const userInfoCommand = async (ctx: BotContext) => {
     return;
   }
 
-  const user = await prisma.user.findUnique({ where: { id } });
+  const user = await db.orm.public.User.where({ id }).first();
 
   if (!user) {
     await ctx.reply("❌ User not found.");
