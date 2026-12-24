@@ -54,7 +54,6 @@
     "@prisma/orm-postgres": "8.0.1",
     "@prisma/orm-target-postgres": "8.0.1",
     "@prisma/orm-toolchain": "8.0.1",
-    "@prisma/prisma7": "7.10.1",
     "@types/pg": "^8.23.1",
     "chrono-node": "^2.10.3",
     "cors": "^2.8.6",

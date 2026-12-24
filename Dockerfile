@@ -13,8 +13,7 @@ RUN apt-get update -y && \
 RUN corepack enable && corepack prepare pnpm@latest --activate
 
 # Copy dependency files (root and workspace)
-COPY package.json pnpm-lock.yaml tsconfig.json pnpm-workspace.yaml prisma7.config.ts ./
-COPY prisma ./prisma
+COPY package.json pnpm-lock.yaml tsconfig.json pnpm-workspace.yaml ./
 
 # Copy web app files
 COPY web/package.json web/tsconfig.json web/tsconfig.node.json web/vite.config.ts ./web/
@@ -49,12 +48,11 @@ RUN corepack enable && corepack prepare pnpm@latest --activate
 # Set NODE_ENV before install to skip husky in prepare script
 ENV NODE_ENV=production
 
-# Copy package files. prisma7.config.ts and prisma/ are kept for the release command
-# (`prisma7 migrate deploy`); the app itself uses the Prisma 8 client (src/prisma).
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml prisma7.config.ts ./
-COPY prisma ./prisma
+# Copy package files
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-# Prisma 8 CLI (`prisma db update`) reads prisma.config.ts and the emitted contract
+# Prisma 8 CLI (`prisma db update`, run as the release/deploy step) reads prisma.config.ts
+# and the emitted contract
 COPY prisma.config.ts ./
 COPY src/prisma/contract.json src/prisma/contract.d.ts ./src/prisma/
 
