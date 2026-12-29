@@ -268,8 +268,8 @@ importers:
         specifier: ^6.0.11
         version: 6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))(metascraper@6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1)))
       metascraper-image:
-        specifier: ^6.0.11
-        version: 6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))(metascraper@6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1)))
+        specifier: ^7.0.1
+        version: 7.0.1(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))(metascraper@6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1)))
       metascraper-title:
         specifier: ^7.0.0
         version: 7.0.0(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))(metascraper@6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1)))
@@ -1258,6 +1258,10 @@ packages:
 
   '@metascraper/helpers@7.0.0':
     resolution: {integrity: sha512-nSn8vtqe/l6XTuuV0Z8TOkUGZFJwExgz8XTAFow4LfgXSQ7+ruWe4Jt5JDA22Til76xgutdw+necQVSxxaSVHg==}
+    engines: {node: '>= 22.13'}
+
+  '@metascraper/helpers@7.0.1':
+    resolution: {integrity: sha512-Uy+e4Ru8Q078gq1f4vWwplbW31hW2lwt4nZk+1qLT7lA5H7p7hFAeRH/su86TShbCiwcFn0FdIzcjZLIAxP9Iw==}
     engines: {node: '>= 22.13'}
 
   '@napi-rs/wasm-runtime@1.2.6':
@@ -4580,8 +4584,8 @@ packages:
     peerDependencies:
       metascraper: '>= 6'
 
-  metascraper-image@6.0.11:
-    resolution: {integrity: sha512-gIn9+upr8OrvUf5H549ZuQhvFsjMdu4p9FYyL3/Fd8H8eaRtpXdXDsax/mLzl1Dd1lGOd//ZYI+KfiDCukxO8Q==}
+  metascraper-image@7.0.1:
+    resolution: {integrity: sha512-Dgb83i5PGDcFhq/H2ev6dZgvPSFYajRaRvXqbYNyVJ3/VdJcphyQjNGNYN672uA/kK3iwi+s1v/VAGqk/nXinQ==}
     engines: {node: '>= 22'}
     peerDependencies:
       metascraper: '>= 6'
@@ -7061,6 +7065,37 @@ snapshots:
       - debug
 
   '@metascraper/helpers@7.0.0(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))':
+    dependencies:
+      audio-extensions: 0.0.0
+      chrono-node: 2.10.3
+      condense-whitespace: 3.0.0
+      data-uri-utils: 1.0.16
+      debug-logfmt: 1.4.21(debug@4.4.3(supports-color@8.1.1))
+      entities: 9.0.0
+      has-values: 2.0.1
+      image-extensions: 1.1.0
+      ip-regex: 4.3.0
+      is-relative-url: 4.1.1
+      is-uri: 1.2.15
+      iso-639-3: 3.0.1
+      isostring: 0.0.1
+      jsdom: 30.1.3(@noble/hashes@1.8.2)
+      jsonrepair: 3.15.0
+      lodash: 4.18.1
+      memoize-one: 7.0.0
+      microsoft-capitalize: 1.0.8
+      mime: 4.1.2
+      normalize-url: 9.0.1
+      re2: 1.27.3
+      tlds: 1.261.0
+      tldts: 7.6.10
+      video-extensions: 2.0.0
+    transitivePeerDependencies:
+      - '@noble/hashes'
+      - canvas
+      - debug
+
+  '@metascraper/helpers@7.0.1(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))':
     dependencies:
       audio-extensions: 0.0.0
       chrono-node: 2.10.3
@@ -10367,9 +10402,9 @@ snapshots:
       - canvas
       - debug
 
-  metascraper-image@6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))(metascraper@6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))):
+  metascraper-image@7.0.1(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))(metascraper@6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))):
     dependencies:
-      '@metascraper/helpers': 6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))
+      '@metascraper/helpers': 7.0.1(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))
       metascraper: 6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))
     transitivePeerDependencies:
       - '@noble/hashes'
