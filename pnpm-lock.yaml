@@ -262,8 +262,8 @@ importers:
         specifier: ^6.0.11
         version: 6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))
       metascraper-date:
-        specifier: ^6.0.11
-        version: 6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))(metascraper@6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1)))
+        specifier: ^7.0.1
+        version: 7.0.1(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))(metascraper@6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1)))
       metascraper-description:
         specifier: ^6.0.11
         version: 6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))(metascraper@6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1)))
@@ -4572,8 +4572,8 @@ packages:
     resolution: {integrity: sha512-8q7VEgMJW4J8tcfVPy8g09NcQwZdbwFEqhe/WZkoIzjn/3TGDwtOCYtXGxA3O8tPzpczCCDgv+P2P5y00ZJOOg==}
     engines: {node: '>= 8'}
 
-  metascraper-date@6.0.11:
-    resolution: {integrity: sha512-aJHak2RkMNZ1U+3xN9djTeawYjYj7BQsXnwfC74g8k8XEXVjZii4fzugNP/WSnM0kczlQM2loqug4KT+Oxx1Og==}
+  metascraper-date@7.0.1:
+    resolution: {integrity: sha512-1vJJej0axEy3Tvay7Nh4ljFa+3xjKvje2VacqgjwbjTiSod/xcpaj0rwVuZY923fxYipHfqiApaZJhSXOjRGmg==}
     engines: {node: '>= 22'}
     peerDependencies:
       metascraper: '>= 6'
@@ -10384,9 +10384,9 @@ snapshots:
 
   merge2@1.4.1: {}
 
-  metascraper-date@6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))(metascraper@6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))):
+  metascraper-date@7.0.1(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))(metascraper@6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))):
     dependencies:
-      '@metascraper/helpers': 6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))
+      '@metascraper/helpers': 7.0.1(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))
       metascraper: 6.0.11(@noble/hashes@1.8.2)(debug@4.4.3(supports-color@8.1.1))
     transitivePeerDependencies:
       - '@noble/hashes'
