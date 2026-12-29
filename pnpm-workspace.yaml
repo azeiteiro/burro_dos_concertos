@@ -18,6 +18,13 @@ minimumReleaseAgeExclude:
   - undici@7.28.0
   - tar@7.5.21
   - deepmerge-ts@8.0.0
+  - '@metascraper/helpers@7.0.9'
+  - metascraper-date@7.0.9
+  - metascraper-description@7.0.9
+  - metascraper-image@7.0.9
+  - metascraper-title@7.0.9
+  - metascraper-url@7.0.9
+  - metascraper@7.0.9
 
 overrides:
   '@hono/node-server@<1.19.13': ^1.19.13
